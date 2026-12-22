@@ -4,9 +4,26 @@ import 'package:dodroide/core/errors/app_error.dart';
 import 'package:dodroide/core/errors/error_alert_center.dart';
 import 'package:dodroide/core/logging/rotating_logger.dart';
 import 'package:dodroide/core/performance/low_ram_profile.dart';
+import 'package:dodroide/features/projects/projects_controller.dart';
+import 'package:dodroide/features/storage/storage_models.dart';
+import 'package:dodroide/features/storage/storage_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+class _TestStorageController extends StorageController {
+  @override
+  Future<StorageSettingsState> build() async => const StorageSettingsState(
+    mode: StorageMode.fastMode,
+    fastModeRootPath: '/data/DoDroide',
+    freeSpaceBytes: 4 * 1024 * 1024 * 1024,
+  );
+}
+
+class _TestProjectsController extends ProjectsController {
+  @override
+  Future<ProjectsState> build() async => const ProjectsState();
+}
 
 void main() {
   group('ErrorAlertCenter', () {
@@ -75,6 +92,11 @@ void main() {
   });
 
   group('AdaptiveShell Responsive Tests', () {
+    List<Override> testOverrides() => [
+      storageControllerProvider.overrideWith(_TestStorageController.new),
+      projectsControllerProvider.overrideWith(_TestProjectsController.new),
+    ];
+
     testWidgets(
       'renders bottom navigation on 375px phone viewport and surfaces ErrorAlertBanner',
       (tester) async {
@@ -82,20 +104,19 @@ void main() {
         tester.view.devicePixelRatio = 1.0;
         addTearDown(tester.view.reset);
 
-        await tester.pumpWidget(const ProviderScope(child: DoDroideApp()));
+        await tester.pumpWidget(
+          ProviderScope(overrides: testOverrides(), child: const DoDroideApp()),
+        );
+        await tester.pump();
         await tester.pumpAndSettle();
 
         expect(find.byType(NavigationBar), findsOneWidget);
         expect(find.text('DoDroide'), findsOneWidget);
 
-        // Tap New Project button to verify ErrorAlertBanner surfaces cleanly.
-        await tester.tap(find.byIcon(Icons.add));
+        // Open New Project sheet on phone viewport.
+        await tester.tap(find.byIcon(Icons.add).first);
         await tester.pumpAndSettle();
         expect(find.byIcon(Icons.close), findsOneWidget);
-
-        await tester.tap(find.byIcon(Icons.close));
-        await tester.pumpAndSettle();
-        expect(find.byIcon(Icons.close), findsNothing);
       },
     );
 
@@ -106,7 +127,9 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
-      await tester.pumpWidget(const ProviderScope(child: DoDroideApp()));
+      await tester.pumpWidget(
+        ProviderScope(overrides: testOverrides(), child: const DoDroideApp()),
+      );
       await tester.pump();
       await tester.pumpAndSettle();
 

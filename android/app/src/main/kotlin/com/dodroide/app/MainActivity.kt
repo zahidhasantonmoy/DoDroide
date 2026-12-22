@@ -3,10 +3,12 @@ package com.dodroide.app
 import android.app.ActivityManager
 import android.content.ComponentCallbacks2
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.os.StrictMode
 import android.view.WindowManager
+import com.dodroide.app.saf.SafPlugin
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -16,6 +18,7 @@ class MainActivity : FlutterActivity(), ComponentCallbacks2 {
     private val systemChannel = "com.dodroide.app/system"
     private val memoryTrimChannel = "com.dodroide.app/memory_trim"
     private var trimEventSink: EventChannel.EventSink? = null
+    private var safPlugin: SafPlugin? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val isDebuggable = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
@@ -40,6 +43,10 @@ class MainActivity : FlutterActivity(), ComponentCallbacks2 {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        safPlugin = SafPlugin(this)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SafPlugin.CHANNEL_NAME)
+            .setMethodCallHandler(safPlugin)
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, systemChannel)
             .setMethodCallHandler { call, result ->
@@ -86,10 +93,25 @@ class MainActivity : FlutterActivity(), ComponentCallbacks2 {
             })
     }
 
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (safPlugin?.onActivityResult(requestCode, resultCode, data) == true) {
+            return
+        }
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE) {
             trimEventSink?.success(level)
         }
+    }
+
+    override fun onDestroy() {
+        safPlugin?.dispose()
+        safPlugin = null
+        super.onDestroy()
     }
 }

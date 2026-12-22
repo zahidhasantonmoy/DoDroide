@@ -3,7 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/common/phase_placeholder_screen.dart';
 import '../../features/more/more_screen.dart';
-import '../../features/projects/projects_placeholder_screen.dart';
+import '../../features/projects/projects_home_screen.dart';
+import '../../features/storage/storage_status_screen.dart';
 import '../errors/error_alert_center.dart';
 import '../i18n/app_localizations.dart';
 import '../performance/low_ram_profile.dart';
@@ -21,7 +22,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         routes: [
           GoRoute(
             path: '/projects',
-            builder: (context, state) => const ProjectsPlaceholderScreen(),
+            builder: (context, state) => const ProjectsHomeScreen(),
+          ),
+          GoRoute(
+            path: '/storage',
+            builder: (context, state) => const StorageStatusScreen(),
           ),
           GoRoute(
             path: '/workspace',

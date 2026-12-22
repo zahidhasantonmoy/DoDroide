@@ -6,7 +6,7 @@ import 'app.dart';
 import 'core/errors/app_error.dart';
 import 'core/errors/error_alert_center.dart';
 import 'core/logging/crash_reporter.dart';
-import 'features/projects/projects_placeholder_screen.dart';
+import 'features/projects/projects_home_screen.dart';
 
 Future<void> main() async {
   final container = ProviderContainer();
