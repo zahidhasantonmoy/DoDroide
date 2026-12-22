@@ -95,6 +95,7 @@ class LlmRouter {
 
   final Map<String, DateTime> _cooldownUntil = {};
   final Map<String, String> _lastErrorByProvider = {};
+  String? lastHealthyProvider;
 
   bool isInCooldown(String providerName, [DateTime? now]) {
     final until = _cooldownUntil[providerName];
@@ -136,13 +137,25 @@ class LlmRouter {
       throw StateError('No LLM providers configured.');
     }
 
+    // Sticky routing: try lastHealthyProvider first if still enabled & ready
+    final ordered = List<ProviderEndpoint>.from(providers);
+    if (lastHealthyProvider != null) {
+      final stickyIdx = ordered.indexWhere(
+        (p) => p.name == lastHealthyProvider && !isInCooldown(p.name),
+      );
+      if (stickyIdx > 0) {
+        final sticky = ordered.removeAt(stickyIdx);
+        ordered.insert(0, sticky);
+      }
+    }
+
     // Try up to 2 full passes (second pass runs after optional auto-wait).
     for (var pass = 0; pass < 2; pass++) {
       Object? lastError;
       var allRateLimited = true;
       var minRemainingSec = 1 << 30;
 
-      for (final provider in providers) {
+      for (final provider in ordered) {
         if (isCancelled?.call() == true) {
           throw StateError('Run cancelled by user.');
         }
@@ -176,17 +189,13 @@ class LlmRouter {
                 enableStreaming: enableStreaming,
               );
               _lastErrorByProvider.remove(provider.name);
+              lastHealthyProvider = provider.name;
               return resp;
             } on _RateLimitSignal catch (rl) {
               final cd = rl.retryAfterSec ?? cooldownOnRateLimitSec;
               _setCooldown(provider.name, cd, 'HTTP 429');
               if (cd < minRemainingSec) minRemainingSec = cd;
-              onRateLimit?.call(provider.name, cd);
-              onFailover?.call(
-                provider.name,
-                429,
-                'Rate limit (cooldown ${cd}s)',
-              );
+              onFailover?.call(provider.name, 429, '429 · cooldown ${cd}s');
               lastError = RateLimitExhaustedException(cd);
               allRateLimited = true;
               providerExhausted = true;
@@ -282,41 +291,52 @@ class LlmRouter {
     };
 
     if (enableStreaming && onDelta != null) {
-      final request = http.Request('POST', uri)
-        ..headers.addAll(headers)
-        ..body = jsonEncode(body);
-      final streamed = await _client
-          .send(request)
-          .timeout(const Duration(seconds: 45));
+      try {
+        final request = http.Request('POST', uri)
+          ..headers.addAll(headers)
+          ..body = jsonEncode(body);
+        final streamed = await _client
+            .send(request)
+            .timeout(const Duration(seconds: 45));
 
-      _checkStatusCode(
-        streamed.statusCode,
-        streamed.headers,
-        streamed.statusCode >= 200 && streamed.statusCode < 300
-            ? ''
-            : await streamed.stream.bytesToString(),
-      );
+        _checkStatusCode(
+          streamed.statusCode,
+          streamed.headers,
+          streamed.statusCode >= 200 && streamed.statusCode < 300
+              ? ''
+              : await streamed.stream.bytesToString(),
+        );
 
-      final contentType = streamed.headers['content-type'] ?? '';
-      if (contentType.contains('text/event-stream')) {
-        return _parseSseStream(
-          stream: streamed.stream,
+        final contentType = streamed.headers['content-type'] ?? '';
+        if (contentType.contains('text/event-stream')) {
+          return await _parseSseStream(
+            stream: streamed.stream,
+            providerName: provider.name,
+            model: model,
+            onDelta: onDelta,
+          );
+        }
+        final rawBody = await streamed.stream.bytesToString();
+        return _parseJsonResponse(
+          rawBody: rawBody,
           providerName: provider.name,
           model: model,
           onDelta: onDelta,
         );
+      } on _RateLimitSignal {
+        rethrow;
+      } on _ProviderCooldownSignal {
+        rethrow;
+      } on _TryNextModelSignal {
+        rethrow;
+      } catch (_) {
+        // Fallback cleanly to stream: false when free gateways reject SSE+tools
       }
-      final rawBody = await streamed.stream.bytesToString();
-      return _parseJsonResponse(
-        rawBody: rawBody,
-        providerName: provider.name,
-        model: model,
-        onDelta: onDelta,
-      );
     }
 
+    final fallbackBody = Map<String, dynamic>.from(body)..['stream'] = false;
     final response = await _client
-        .post(uri, headers: headers, body: jsonEncode(body))
+        .post(uri, headers: headers, body: jsonEncode(fallbackBody))
         .timeout(const Duration(seconds: 45));
     _checkStatusCode(response.statusCode, response.headers, response.body);
 

@@ -12,6 +12,7 @@ class ChatMessage {
     required this.timestamp,
     this.toolName,
     this.isDenied = false,
+    this.actionUrl,
   });
 
   final String id;
@@ -20,6 +21,7 @@ class ChatMessage {
   final DateTime timestamp;
   final String? toolName;
   final bool isDenied;
+  final String? actionUrl;
 
   Map<String, dynamic> toLlmJson() => {
     'role': role == ChatMessageRole.user ? 'user' : 'assistant',
@@ -52,6 +54,7 @@ class ChatState {
     this.rateLimitCooldownSec = 0,
     this.undoCount = 0,
     this.activeProviderLabel,
+    this.switchingStatus,
     this.waitingCooldownText,
   });
 
@@ -64,6 +67,7 @@ class ChatState {
   final int rateLimitCooldownSec;
   final int undoCount;
   final String? activeProviderLabel;
+  final String? switchingStatus;
   final String? waitingCooldownText;
 
   ChatState copyWith({
@@ -77,6 +81,8 @@ class ChatState {
     int? rateLimitCooldownSec,
     int? undoCount,
     String? activeProviderLabel,
+    String? switchingStatus,
+    bool clearSwitching = false,
     String? waitingCooldownText,
     bool clearWaiting = false,
   }) {
@@ -92,6 +98,9 @@ class ChatState {
       rateLimitCooldownSec: rateLimitCooldownSec ?? this.rateLimitCooldownSec,
       undoCount: undoCount ?? this.undoCount,
       activeProviderLabel: activeProviderLabel ?? this.activeProviderLabel,
+      switchingStatus: clearSwitching
+          ? null
+          : (switchingStatus ?? this.switchingStatus),
       waitingCooldownText: clearWaiting
           ? null
           : (waitingCooldownText ?? this.waitingCooldownText),

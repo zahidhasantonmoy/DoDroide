@@ -374,103 +374,112 @@ class _ModelsKeysScreenState extends ConsumerState<ModelsKeysScreen> {
                     for (final entry in filtered)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 6),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 8,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(
+                            CadenceSpacing.radiusSm,
                           ),
-                          decoration: BoxDecoration(
-                            color: c.surfaceContainerLow,
-                            borderRadius: BorderRadius.circular(
-                              CadenceSpacing.radiusSm,
+                          onTap: () => _showEditEntryDialog(context, entry),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
                             ),
-                            border: Border.all(color: c.outlineVariant),
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      entry.spec.displayName,
-                                      style: CadenceTypography.titleMd.copyWith(
-                                        color: c.onSurface,
+                            decoration: BoxDecoration(
+                              color: c.surfaceContainerLow,
+                              borderRadius: BorderRadius.circular(
+                                CadenceSpacing.radiusSm,
+                              ),
+                              border: Border.all(color: c.outlineVariant),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        entry.spec.displayName,
+                                        style: CadenceTypography.titleMd
+                                            .copyWith(color: c.onSurface),
+                                        overflow: TextOverflow.ellipsis,
                                       ),
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    Text(
-                                      '${entry.platform} · ${entry.effectiveModel}',
-                                      style: CadenceTypography.monoSm.copyWith(
-                                        color: c.onSurfaceVariant,
+                                      Text(
+                                        '${entry.platform} · ${entry.effectiveModel}',
+                                        style: CadenceTypography.monoSm
+                                            .copyWith(
+                                              color: c.onSurfaceVariant,
+                                            ),
+                                        overflow: TextOverflow.ellipsis,
                                       ),
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              CadenceStatusChip(
-                                label: switch (entry.lastStatus) {
-                                  KeyHealthStatus.ready => 'Ready',
-                                  KeyHealthStatus.cooldown => 'Cooldown',
-                                  KeyHealthStatus.authError => 'Auth Err',
-                                  KeyHealthStatus.error => 'Err',
-                                  KeyHealthStatus.disabled => 'Off',
-                                },
-                                tone: switch (entry.lastStatus) {
-                                  KeyHealthStatus.ready =>
-                                    CadenceChipTone.success,
-                                  KeyHealthStatus.cooldown =>
-                                    CadenceChipTone.warning,
-                                  KeyHealthStatus.authError ||
-                                  KeyHealthStatus.error =>
-                                    CadenceChipTone.error,
-                                  KeyHealthStatus.disabled =>
-                                    CadenceChipTone.neutral,
-                                },
-                              ),
-                              if (entry.role == PlatformRole.llm)
+                                CadenceStatusChip(
+                                  label: switch (entry.lastStatus) {
+                                    KeyHealthStatus.ready => 'Ready',
+                                    KeyHealthStatus.cooldown => 'Cooldown',
+                                    KeyHealthStatus.authError => 'Auth Err',
+                                    KeyHealthStatus.error => 'Err',
+                                    KeyHealthStatus.disabled => 'Off',
+                                  },
+                                  tone: switch (entry.lastStatus) {
+                                    KeyHealthStatus.ready =>
+                                      CadenceChipTone.success,
+                                    KeyHealthStatus.cooldown =>
+                                      CadenceChipTone.warning,
+                                    KeyHealthStatus.authError ||
+                                    KeyHealthStatus.error =>
+                                      CadenceChipTone.error,
+                                    KeyHealthStatus.disabled =>
+                                      CadenceChipTone.neutral,
+                                  },
+                                ),
+                                if (entry.role == PlatformRole.llm)
+                                  IconButton(
+                                    tooltip: 'Pin as primary',
+                                    constraints: const BoxConstraints(
+                                      minWidth: 36,
+                                      minHeight: 36,
+                                    ),
+                                    onPressed: () => ref
+                                        .read(
+                                          keyPoolControllerProvider.notifier,
+                                        )
+                                        .pinToTop(entry.id),
+                                    icon: Icon(
+                                      entry.pinnedPriority > 0
+                                          ? Icons.push_pin
+                                          : Icons.push_pin_outlined,
+                                      size: 18,
+                                      color: entry.pinnedPriority > 0
+                                          ? c.primary
+                                          : c.onSurfaceVariant,
+                                    ),
+                                  ),
+                                Switch(
+                                  value: entry.enabled,
+                                  onChanged: (_) => ref
+                                      .read(keyPoolControllerProvider.notifier)
+                                      .toggleEnabled(entry.id),
+                                ),
                                 IconButton(
-                                  tooltip: 'Pin as primary',
+                                  tooltip: 'Remove key',
                                   constraints: const BoxConstraints(
                                     minWidth: 36,
                                     minHeight: 36,
                                   ),
                                   onPressed: () => ref
                                       .read(keyPoolControllerProvider.notifier)
-                                      .pinToTop(entry.id),
+                                      .removeEntry(entry.id),
                                   icon: Icon(
-                                    entry.pinnedPriority > 0
-                                        ? Icons.push_pin
-                                        : Icons.push_pin_outlined,
+                                    Icons.delete_outline,
                                     size: 18,
-                                    color: entry.pinnedPriority > 0
-                                        ? c.primary
-                                        : c.onSurfaceVariant,
+                                    color: c.error,
                                   ),
                                 ),
-                              Switch(
-                                value: entry.enabled,
-                                onChanged: (_) => ref
-                                    .read(keyPoolControllerProvider.notifier)
-                                    .toggleEnabled(entry.id),
-                              ),
-                              IconButton(
-                                tooltip: 'Remove key',
-                                constraints: const BoxConstraints(
-                                  minWidth: 36,
-                                  minHeight: 36,
-                                ),
-                                onPressed: () => ref
-                                    .read(keyPoolControllerProvider.notifier)
-                                    .removeEntry(entry.id),
-                                icon: Icon(
-                                  Icons.delete_outline,
-                                  size: 18,
-                                  color: c.error,
-                                ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -481,5 +490,71 @@ class _ModelsKeysScreenState extends ConsumerState<ModelsKeysScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _showEditEntryDialog(
+    BuildContext context,
+    KeyPoolEntry entry,
+  ) async {
+    final baseCtrl = TextEditingController(text: entry.effectiveBaseUrl);
+    final modelCtrl = TextEditingController(text: entry.effectiveModel);
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(entry.spec.displayName),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Platform: ${entry.platform} · Status: ${entry.lastStatus.name}',
+                style: CadenceTypography.monoSm,
+              ),
+              if (entry.lastError != null && entry.lastError!.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Last error: ${entry.lastError}',
+                  style: CadenceTypography.monoSm.copyWith(
+                    color: Theme.of(ctx).colorScheme.error,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              TextField(
+                controller: baseCtrl,
+                decoration: const InputDecoration(labelText: 'Base URL'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: modelCtrl,
+                decoration: const InputDecoration(labelText: 'Model ID'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (saved == true) {
+      await ref
+          .read(keyPoolControllerProvider.notifier)
+          .updateOverrides(
+            entry.id,
+            baseUrl: baseCtrl.text.trim(),
+            model: modelCtrl.text.trim(),
+          );
+    }
+    baseCtrl.dispose();
+    modelCtrl.dispose();
   }
 }

@@ -6,16 +6,18 @@ import '../key_pool_store.dart';
 import 'snapshot_manager.dart';
 
 typedef CommandExecutorHook = Future<String> Function(String command);
+typedef BrowserOpenHook = Future<void> Function(String url);
 
 /// Canonical OpenAI-compatible tool definitions and sandboxed executors
-/// featuring line-numbered `read_file`, 3-tier precision `edit_file`, and
-/// auto-wired `web_search` (Tavily -> Exa -> Firecrawl -> Linkup).
+/// featuring line-numbered `read_file`, 3-tier precision `edit_file`,
+/// `browser_open`, and auto-wired `web_search` (Tavily -> Exa -> Firecrawl -> Linkup).
 class AgentTools {
   AgentTools({
     required this.backend,
     required this.projectRelativeRoot,
     required this.snapshots,
     this.commandHook,
+    this.browserOpenHook,
     this.searchEndpoints = const [],
     http.Client? httpClient,
   }) : _http = httpClient ?? http.Client();
@@ -24,6 +26,7 @@ class AgentTools {
   final String projectRelativeRoot;
   final SnapshotManager snapshots;
   final CommandExecutorHook? commandHook;
+  final BrowserOpenHook? browserOpenHook;
   final List<SearchEndpoint> searchEndpoints;
   final http.Client _http;
 
@@ -93,6 +96,14 @@ class AgentTools {
     _schema(
       'web_fetch',
       'Fetch text content from an HTTPS URL.',
+      {
+        'url': {'type': 'string'},
+      },
+      ['url'],
+    ),
+    _schema(
+      'browser_open',
+      'Open an HTTP/HTTPS URL inside DoDroide\'s in-app Browser Agent for live viewing and API capture.',
       {
         'url': {'type': 'string'},
       },
@@ -199,6 +210,20 @@ class AgentTools {
         return text.length > maxFetchBytes
             ? '${text.substring(0, maxFetchBytes)}\n...[truncated]'
             : text;
+
+      case 'browser_open':
+        final rawUrl = ((args['url'] as String?) ?? '').trim();
+        if (rawUrl.isEmpty) return 'Error: empty URL.';
+        final normalized = rawUrl.contains('://') ? rawUrl : 'https://$rawUrl';
+        final uri = Uri.tryParse(normalized);
+        if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http')) {
+          return 'Error: only http:// or https:// URLs can be opened.';
+        }
+        if (browserOpenHook != null) {
+          await browserOpenHook!(normalized);
+          return 'Opened $normalized in DoDroide Browser Agent.';
+        }
+        return 'Browser Agent hook unavailable (requested: $normalized).';
 
       case 'run_command':
         final cmd = (args['command'] as String?) ?? '';

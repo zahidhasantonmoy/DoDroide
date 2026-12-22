@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../core/theme/cadence_theme.dart';
 import '../../core/theme/cadence_typography.dart';
 import '../../core/widgets/cadence_widgets.dart';
 import '../../engine/agent_loop.dart';
 import 'chat_controller.dart';
+import 'chat_markdown_view.dart';
 import 'chat_models.dart';
 
 class ChatScreen extends ConsumerStatefulWidget {
@@ -106,7 +108,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         ),
 
         // Active provider & auto-wait status bar
-        if (state.activeProviderLabel != null)
+        if (state.activeProviderLabel != null || state.switchingStatus != null)
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -116,12 +118,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               runSpacing: 4,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                CadenceStatusChip(
-                  label: state.activeProviderLabel!,
-                  icon: Icons.hub_outlined,
-                  tone: CadenceChipTone.primary,
-                ),
-                if (state.isRunning)
+                if (state.activeProviderLabel != null)
+                  CadenceStatusChip(
+                    label: state.activeProviderLabel!,
+                    icon: Icons.hub_outlined,
+                    tone: CadenceChipTone.primary,
+                  ),
+                if (state.switchingStatus != null)
+                  CadenceStatusChip(
+                    label: state.switchingStatus!,
+                    icon: Icons.swap_horiz,
+                    tone: CadenceChipTone.warning,
+                  )
+                else if (state.isRunning)
                   Text(
                     'Streaming…',
                     style: CadenceTypography.monoSm.copyWith(
@@ -406,12 +415,26 @@ class _MessageBubble extends StatelessWidget {
               ),
               const SizedBox(height: 4),
             ],
-            SelectableText(
-              message.text,
-              style:
-                  (isTool ? CadenceTypography.monoSm : CadenceTypography.bodyMd)
-                      .copyWith(color: fg),
-            ),
+            if (message.role == ChatMessageRole.assistant)
+              ChatMarkdownView(text: message.text, textColor: fg)
+            else
+              SelectableText(
+                message.text,
+                style:
+                    (isTool
+                            ? CadenceTypography.monoSm
+                            : CadenceTypography.bodyMd)
+                        .copyWith(color: fg),
+              ),
+            if (message.actionUrl != null) ...[
+              const SizedBox(height: 8),
+              CadenceButton(
+                label: 'Open Browser',
+                icon: Icons.public,
+                variant: CadenceButtonVariant.secondary,
+                onPressed: () => context.go('/browser'),
+              ),
+            ],
           ],
         ),
       ),

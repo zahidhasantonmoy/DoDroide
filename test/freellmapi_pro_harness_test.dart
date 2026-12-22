@@ -9,6 +9,7 @@ import 'package:dodroide/engine/repo_map.dart';
 import 'package:dodroide/engine/tool_call_parser.dart';
 import 'package:dodroide/engine/tools/agent_tools.dart';
 import 'package:dodroide/engine/tools/snapshot_manager.dart';
+import 'package:dodroide/features/chat/chat_markdown_view.dart';
 import 'package:dodroide/features/config/config_layer_merger.dart';
 import 'package:dodroide/features/config/config_models.dart';
 import 'package:dodroide/features/config/config_repository.dart';
@@ -386,6 +387,105 @@ Let me inspect the file first.
 
       expect(find.text('Import FreeLLMAPI Keys'), findsOneWidget);
       expect(find.text('Upload JSON file'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('Real-Device Polish & Regression Tests', () {
+    test('Sticky router hits lastHealthyProvider first on Turn 2', () async {
+      final calls = <String>[];
+      final mockClient = MockClient((req) async {
+        calls.add(req.url.host);
+        if (req.url.host.contains('p1')) {
+          return http.Response('fail', 500);
+        }
+        return http.Response(
+          jsonEncode({
+            'choices': [
+              {
+                'message': {'content': 'ok'},
+              },
+            ],
+          }),
+          200,
+        );
+      });
+
+      final router = LlmRouter(client: mockClient, maxRetries: 0);
+      const endpoints = [
+        ProviderEndpoint(name: 'p1', baseUrl: 'https://p1.test/v1', model: 'm'),
+        ProviderEndpoint(name: 'p2', baseUrl: 'https://p2.test/v1', model: 'm'),
+      ];
+
+      await router.chatCompletion(
+        providers: endpoints,
+        messages: const [
+          {'role': 'user', 'content': 'turn1'},
+        ],
+        enableStreaming: false,
+      );
+      expect(router.lastHealthyProvider, 'p2');
+      calls.clear();
+
+      await router.chatCompletion(
+        providers: endpoints,
+        messages: const [
+          {'role': 'user', 'content': 'turn2'},
+        ],
+        enableStreaming: false,
+      );
+      expect(calls, ['p2.test']);
+    });
+
+    test(
+      'browser_open invokes hook and RepoMap skips internal app/ folder',
+      () async {
+        String? openedUrl;
+        await backend.writeText('app/router.json', '{"secret":"internal"}');
+        await backend.writeText('lib/main.dart', 'class MyApp {}');
+
+        final map = await RepoMapBuilder.build(backend);
+        expect(map, isNot(contains('router.json')));
+        expect(map, contains('lib/main.dart [MyApp]'));
+
+        final tools = AgentTools(
+          backend: backend,
+          projectRelativeRoot: '',
+          snapshots: SnapshotManager(backend, projectRelativeRoot: ''),
+          browserOpenHook: (url) async => openedUrl = url,
+        );
+
+        final res = await tools.execute('browser_open', {'url': 'google.com'});
+        expect(openedUrl, 'https://google.com');
+        expect(res, contains('Opened https://google.com'));
+      },
+    );
+
+    testWidgets('ChatMarkdownView renders code block with Copy button on 375px', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(375, 812);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: CadenceTheme.dark(),
+          home: const Scaffold(
+            body: Padding(
+              padding: EdgeInsets.all(16),
+              child: ChatMarkdownView(
+                text:
+                    'Created `test.txt` successfully:\n```dart\nvoid main() {}\n```',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Copy'), findsOneWidget);
+      expect(find.text('dart'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

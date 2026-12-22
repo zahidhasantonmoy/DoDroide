@@ -38,6 +38,7 @@ class KeyPoolEntry {
     this.lastStatus = KeyHealthStatus.ready,
     this.cooldownUntil,
     this.failCount = 0,
+    this.lastError,
     this.discoveredModels = const [],
   });
 
@@ -56,6 +57,7 @@ class KeyPoolEntry {
   final KeyHealthStatus lastStatus;
   final DateTime? cooldownUntil;
   final int failCount;
+  final String? lastError;
   final List<String> discoveredModels;
 
   PlatformSpec get spec => FreeLlmApiRegistry.lookup(platform);
@@ -81,6 +83,8 @@ class KeyPoolEntry {
     DateTime? cooldownUntil,
     bool clearCooldown = false,
     int? failCount,
+    String? lastError,
+    bool clearError = false,
     List<String>? discoveredModels,
   }) {
     return KeyPoolEntry(
@@ -103,6 +107,7 @@ class KeyPoolEntry {
           ? null
           : (cooldownUntil ?? this.cooldownUntil),
       failCount: failCount ?? this.failCount,
+      lastError: clearError ? null : (lastError ?? this.lastError),
       discoveredModels: discoveredModels ?? this.discoveredModels,
     );
   }
@@ -122,6 +127,7 @@ class KeyPoolEntry {
     if (cooldownUntil != null)
       'cooldownUntil': cooldownUntil!.toIso8601String(),
     'failCount': failCount,
+    if (lastError != null) 'lastError': lastError,
     if (discoveredModels.isNotEmpty) 'discoveredModels': discoveredModels,
   };
 
@@ -150,6 +156,7 @@ class KeyPoolEntry {
           ? DateTime.tryParse(map['cooldownUntil'] as String)
           : null,
       failCount: (map['failCount'] as int?) ?? 0,
+      lastError: map['lastError'] as String?,
       discoveredModels:
           ((map['discoveredModels'] as List<dynamic>?) ?? const [])
               .map((e) => e.toString())
@@ -418,8 +425,18 @@ class KeyPoolController extends AsyncNotifier<KeyPoolState> {
   Future<List<ProviderEndpoint>> buildActiveLlmEndpoints() async {
     final pool = await future;
     final store = ref.read(secureKeyStoreProvider);
+    final now = DateTime.now();
+    final readyEntries = pool.sortedLlmEntries
+        .where((e) => e.cooldownUntil == null || !e.cooldownUntil!.isAfter(now))
+        .toList();
+    final candidates = readyEntries.isNotEmpty
+        ? readyEntries
+        : (List<KeyPoolEntry>.from(pool.sortedLlmEntries)..sort(
+            (a, b) =>
+                (a.cooldownUntil ?? now).compareTo(b.cooldownUntil ?? now),
+          ));
     final endpoints = <ProviderEndpoint>[];
-    for (final entry in pool.sortedLlmEntries) {
+    for (final entry in candidates) {
       final key = await store.resolveReferenceOrNull(entry.keyRef);
       if (key == null || key.isEmpty) continue;
       endpoints.add(
@@ -522,6 +539,7 @@ class KeyPoolController extends AsyncNotifier<KeyPoolState> {
     String platform,
     KeyHealthStatus status, {
     DateTime? cooldownUntil,
+    String? lastError,
   }) async {
     final current = List<KeyPoolEntry>.from(
       state.valueOrNull?.entries ?? const [],
@@ -533,6 +551,8 @@ class KeyPoolController extends AsyncNotifier<KeyPoolState> {
           lastStatus: status,
           cooldownUntil: cooldownUntil,
           clearCooldown: cooldownUntil == null,
+          lastError: lastError,
+          clearError: status == KeyHealthStatus.ready,
           failCount: status == KeyHealthStatus.ready
               ? 0
               : current[i].failCount + 1,

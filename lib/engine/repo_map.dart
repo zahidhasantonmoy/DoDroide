@@ -58,6 +58,11 @@ class RepoMapBuilder {
         if (files.length >= maxFiles) return;
         if (entry.isDirectory) {
           if (_ignoredDirs.contains(entry.name)) continue;
+          if (projectRelativeRoot.isEmpty &&
+              depth == 0 &&
+              (entry.name == 'app' || entry.name == 'projects')) {
+            continue;
+          }
           await walk(entry.relativePath, depth + 1);
         } else {
           files.add(entry.relativePath);

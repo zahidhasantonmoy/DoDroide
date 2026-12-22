@@ -13,6 +13,7 @@ import '../../engine/rules_skills_loader.dart';
 import '../../engine/session_journal.dart';
 import '../../engine/tools/agent_tools.dart';
 import '../../engine/tools/snapshot_manager.dart';
+import '../browser/browser_controller.dart';
 import '../terminal/terminal_controller.dart';
 import '../config/config_models.dart';
 import '../config/config_repository.dart';
@@ -22,6 +23,7 @@ import 'chat_models.dart';
 
 class ChatController extends Notifier<ChatState> {
   final ContextCompactor _compactor = const ContextCompactor();
+  LlmRouter? _router;
   AgentLoop? _activeLoop;
   Completer<bool>? _approvalCompleter;
   SnapshotManager? _snapshotManager;
@@ -32,6 +34,7 @@ class ChatController extends Notifier<ChatState> {
     ref.onDispose(() {
       _activeLoop?.cancel();
       _approvalCompleter?.complete(false);
+      _router?.dispose();
     });
     return const ChatState();
   }
@@ -263,6 +266,9 @@ class ChatController extends Notifier<ChatState> {
         projectRelativeRoot: projectRoot,
         snapshots: snap,
         searchEndpoints: searchEndpoints,
+        browserOpenHook: (url) async {
+          ref.read(browserControllerProvider.notifier).openUrl(url);
+        },
         commandHook: (cmd) async {
           final res = await pty.runOneShot(
             command: cmd,
@@ -274,7 +280,7 @@ class ChatController extends Notifier<ChatState> {
           return '${res.output}$suffix';
         },
       );
-      final router = LlmRouter(cooldownOnRateLimitSec: cooldownSec);
+      final router = _router ??= LlmRouter(cooldownOnRateLimitSec: cooldownSec);
       final loop = AgentLoop(
         router: router,
         tools: tools,
@@ -326,7 +332,24 @@ class ChatController extends Notifier<ChatState> {
               state = state.copyWith(
                 activeProviderLabel: ev.text,
                 clearWaiting: true,
+                clearSwitching: true,
               );
+            case 'provider_switching':
+              state = state.copyWith(switchingStatus: ev.text);
+              if (ev.providerName != null) {
+                ref
+                    .read(keyPoolControllerProvider.notifier)
+                    .markStatus(
+                      ev.providerName!,
+                      ev.text.contains('401') || ev.text.contains('403')
+                          ? KeyHealthStatus.authError
+                          : KeyHealthStatus.cooldown,
+                      cooldownUntil: DateTime.now().add(
+                        Duration(seconds: cooldownSec),
+                      ),
+                      lastError: ev.text,
+                    );
+              }
             case 'waiting_cooldown':
               state = state.copyWith(waitingCooldownText: ev.text);
             case 'assistant_delta':
@@ -349,10 +372,14 @@ class ChatController extends Notifier<ChatState> {
               }
             case 'tool_result':
               streamingMsgId = null;
+              final actionUrl = ev.toolName == 'browser_open'
+                  ? (ev.toolArgs?['url'] as String?)
+                  : null;
               _appendMessage(
                 ChatMessageRole.tool,
                 ev.text,
                 toolName: ev.toolName,
+                actionUrl: actionUrl,
               );
               state = state.copyWith(undoCount: snap.undoCount);
             case 'tool_denied':
@@ -364,18 +391,7 @@ class ChatController extends Notifier<ChatState> {
                 isDenied: true,
               );
             case 'rate_limit':
-              if (ev.providerName != null) {
-                ref
-                    .read(keyPoolControllerProvider.notifier)
-                    .markStatus(
-                      ev.providerName!,
-                      KeyHealthStatus.cooldown,
-                      cooldownUntil: DateTime.now().add(
-                        Duration(seconds: cooldownSec),
-                      ),
-                    );
-              }
-              _appendMessage(ChatMessageRole.system, ev.text);
+              state = state.copyWith(switchingStatus: ev.text);
             case 'system':
               _appendMessage(ChatMessageRole.system, ev.text);
           }
@@ -413,6 +429,7 @@ class ChatController extends Notifier<ChatState> {
         isRunning: false,
         clearApproval: true,
         clearWaiting: true,
+        clearSwitching: true,
       );
     }
   }
@@ -422,6 +439,7 @@ class ChatController extends Notifier<ChatState> {
     String text, {
     String? toolName,
     bool isDenied = false,
+    String? actionUrl,
   }) {
     _appendMessageWithId(
       _nextId(),
@@ -429,6 +447,7 @@ class ChatController extends Notifier<ChatState> {
       text,
       toolName: toolName,
       isDenied: isDenied,
+      actionUrl: actionUrl,
     );
   }
 
@@ -438,6 +457,7 @@ class ChatController extends Notifier<ChatState> {
     String text, {
     String? toolName,
     bool isDenied = false,
+    String? actionUrl,
   }) {
     final msg = ChatMessage(
       id: id,
@@ -446,6 +466,7 @@ class ChatController extends Notifier<ChatState> {
       timestamp: DateTime.now(),
       toolName: toolName,
       isDenied: isDenied,
+      actionUrl: actionUrl,
     );
     final updated = [...state.messages, msg];
     final pct =

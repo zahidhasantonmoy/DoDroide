@@ -138,6 +138,7 @@ class AgentLoop {
                   'search_files',
                   'web_search',
                   'web_fetch',
+                  'browser_open',
                 }.contains((t['function'] as Map)['name']),
               )
               .toList()
@@ -151,10 +152,25 @@ class AgentLoop {
     );
 
     var activeProviders = List<ProviderEndpoint>.from(providers);
-    var mutatedFiles = false;
+    var mutatedCodeFiles = false;
     var verifyPrompted = false;
     String? lastFailureSig;
     var repeatFailureCount = 0;
+    const codeExts = {
+      'dart',
+      'ts',
+      'tsx',
+      'js',
+      'jsx',
+      'py',
+      'kt',
+      'java',
+      'go',
+      'rs',
+      'c',
+      'cpp',
+      'h',
+    };
 
     for (var step = 1; step <= maxSteps; step++) {
       if (_cancelled) {
@@ -215,8 +231,8 @@ class AgentLoop {
         onFailover: (name, code, reason) {
           onEvent(
             AgentLoopEvent(
-              type: 'rate_limit',
-              text: 'Failover from "$name" ($reason) — continuing…',
+              type: 'provider_switching',
+              text: 'Switching from $name ($reason)…',
               providerName: name,
             ),
           );
@@ -254,8 +270,8 @@ class AgentLoop {
       }
 
       if (toolCalls.isEmpty) {
-        // Auto-verify self-correction nudge after file mutations
-        if (mutatedFiles &&
+        // Smart Auto-Verify only when real source-code files were modified
+        if (mutatedCodeFiles &&
             !verifyPrompted &&
             mode != AgentMode.ask &&
             tools.commandHook != null &&
@@ -265,7 +281,7 @@ class AgentLoop {
           messages.add({
             'role': 'user',
             'content':
-                'You modified files in this task. Before concluding, run a quick verification check (e.g., analyzer/tests/syntax check) using `run_command` or confirm briefly if none applies.',
+                'You modified source code files in this task. Before concluding, run a quick verification check (e.g., analyzer/tests/syntax check) using `run_command` or confirm briefly if none applies.',
           });
           continue;
         }
@@ -363,7 +379,11 @@ class AgentLoop {
 
         final rawResult = await tools.execute(call.name, args);
         if (call.name == 'write_file' || call.name == 'edit_file') {
-          mutatedFiles = true;
+          final p = ((args['path'] as String?) ?? '').toLowerCase();
+          final ext = p.contains('.') ? p.split('.').last : '';
+          if (codeExts.contains(ext)) {
+            mutatedCodeFiles = true;
+          }
         }
 
         final bounded = rawResult.length > inlineOutputLimit
