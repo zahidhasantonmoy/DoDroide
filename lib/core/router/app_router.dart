@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/chat/chat_screen.dart';
 import '../../features/common/phase_placeholder_screen.dart';
 import '../../features/config/config_editor_screen.dart';
+import '../../features/ide/command_palette.dart';
+import '../../features/ide/diff_review_screen.dart';
+import '../../features/ide/ide_workspace_screen.dart';
 import '../../features/more/more_screen.dart';
 import '../../features/projects/projects_home_screen.dart';
 import '../../features/settings/models_keys_screen.dart';
@@ -37,11 +41,11 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/workspace',
-            builder: (context, state) => const PhasePlaceholderScreen(
-              titleKey: 'navWorkspace',
-              phaseLabel: 'Phase 5 · IDE Workspace',
-              icon: Icons.code,
-            ),
+            builder: (context, state) => const IdeWorkspaceScreen(),
+          ),
+          GoRoute(
+            path: '/diff',
+            builder: (context, state) => const DiffReviewScreen(),
           ),
           GoRoute(
             path: '/chat',
@@ -108,33 +112,45 @@ class AdaptiveShell extends ConsumerWidget {
       errorAlertCenterProvider.select((s) => s.activeAlert),
     );
 
-    return Scaffold(
-      body: SafeArea(
-        child: Column(
-          children: [
-            _TopBar(isTablet: isTablet),
-            if (activeError != null)
-              ErrorAlertBanner(
-                error: activeError,
-                onDismiss: () =>
-                    ref.read(errorAlertCenterProvider.notifier).dismissActive(),
-              ),
-            Expanded(
-              child: isTablet
-                  ? Row(
-                      children: [
-                        _TabletRail(location: location),
-                        Expanded(child: child),
-                      ],
-                    )
-                  : child,
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyK, control: true): () =>
+            CommandPaletteDialog.show(context),
+        const SingleActivator(LogicalKeyboardKey.keyK, meta: true): () =>
+            CommandPaletteDialog.show(context),
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          body: SafeArea(
+            child: Column(
+              children: [
+                _TopBar(isTablet: isTablet),
+                if (activeError != null)
+                  ErrorAlertBanner(
+                    error: activeError,
+                    onDismiss: () => ref
+                        .read(errorAlertCenterProvider.notifier)
+                        .dismissActive(),
+                  ),
+                Expanded(
+                  child: isTablet
+                      ? Row(
+                          children: [
+                            _TabletRail(location: location),
+                            Expanded(child: child),
+                          ],
+                        )
+                      : child,
+                ),
+              ],
             ),
-          ],
+          ),
+          bottomNavigationBar: isTablet
+              ? null
+              : _PhoneBottomNav(location: location),
         ),
       ),
-      bottomNavigationBar: isTablet
-          ? null
-          : _PhoneBottomNav(location: location),
     );
   }
 }
@@ -204,6 +220,12 @@ class _TopBar extends ConsumerWidget {
             ),
           ),
           const SizedBox(width: 8),
+          IconButton(
+            tooltip: 'Command Palette (Ctrl+K)',
+            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+            onPressed: () => CommandPaletteDialog.show(context),
+            icon: Icon(Icons.search, size: 20, color: c.onSurfaceVariant),
+          ),
           GestureDetector(
             onTap: () => context.go('/tasks'),
             onLongPress: () => context.go('/settings'),
