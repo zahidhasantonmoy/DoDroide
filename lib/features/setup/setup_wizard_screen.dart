@@ -103,8 +103,10 @@ class _SetupWizardScreenState extends ConsumerState<SetupWizardScreen> {
                               style: CadenceTypography.titleMd.copyWith(
                                 color: c.onSurface,
                               ),
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
+                          const SizedBox(width: 8),
                           Text(
                             '${((_step + 1) / _totalSteps * 100).round()}%',
                             style: CadenceTypography.monoSm.copyWith(

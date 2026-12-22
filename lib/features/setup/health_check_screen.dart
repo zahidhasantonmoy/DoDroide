@@ -68,8 +68,10 @@ class HealthCheckScreen extends ConsumerWidget {
                 alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       CadenceStatusChip(
                         label: bannerTitle,
@@ -78,7 +80,6 @@ class HealthCheckScreen extends ConsumerWidget {
                             : Icons.warning_amber_rounded,
                         tone: bannerTone,
                       ),
-                      const SizedBox(width: 8),
                       Text(
                         '${report.greenCount}/${report.items.length} OK',
                         style: CadenceTypography.bodyMd.copyWith(
