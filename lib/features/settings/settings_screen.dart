@@ -1,0 +1,196 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../../core/i18n/app_localizations.dart';
+import '../../core/theme/cadence_theme.dart';
+import '../../core/theme/cadence_typography.dart';
+import '../../core/widgets/cadence_widgets.dart';
+import '../config/config_editor_screen.dart';
+import '../config/config_repository.dart';
+
+class SettingsScreen extends ConsumerStatefulWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  String _section = 'config-editor';
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.cadence;
+    final l10n = AppLocalizations.of(context);
+    final isTablet = MediaQuery.sizeOf(context).width >= 760;
+    final configErrors = ref.watch(
+      configControllerProvider.select((s) => s.valueOrNull?.totalErrors ?? 0),
+    );
+
+    final sections = [
+      (
+        'config-editor',
+        Icons.data_object,
+        l10n.t('configEditorTitle'),
+        configErrors > 0 ? '$configErrors' : null,
+      ),
+      ('storage', Icons.storage_outlined, l10n.t('storageTitle'), null),
+      ('models', Icons.key_outlined, 'Models & keys', null),
+      ('permissions', Icons.shield_outlined, 'Agent & permissions', null),
+      ('health', Icons.health_and_safety_outlined, 'Health check', null),
+      ('general', Icons.tune, 'General & appearance', null),
+    ];
+
+    if (!isTablet) {
+      return ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text(
+            l10n.t('navSettings'),
+            style: CadenceTypography.headlineMd.copyWith(color: c.onSurface),
+          ),
+          const SizedBox(height: 12),
+          for (final (id, icon, label, badge) in sections)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _SectionTile(
+                icon: icon,
+                label: label,
+                badge: badge,
+                selected: false,
+                onTap: () {
+                  if (id == 'config-editor') {
+                    context.go('/settings/config-editor');
+                  } else if (id == 'storage') {
+                    context.go('/storage');
+                  } else {
+                    setState(() => _section = id);
+                  }
+                },
+              ),
+            ),
+        ],
+      );
+    }
+
+    return Row(
+      children: [
+        Container(
+          width: 240,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: c.surfaceContainerLow,
+            border: Border(right: BorderSide(color: c.outlineVariant)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                child: Text(
+                  l10n.t('navSettings'),
+                  style: CadenceTypography.headlineMd.copyWith(
+                    color: c.onSurface,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              for (final (id, icon, label, badge) in sections)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: _SectionTile(
+                    icon: icon,
+                    label: label,
+                    badge: badge,
+                    selected: _section == id,
+                    onTap: () {
+                      if (id == 'storage') {
+                        context.go('/storage');
+                      } else {
+                        setState(() => _section = id);
+                      }
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: _section == 'config-editor'
+              ? const ConfigEditorScreen(embedded: true)
+              : Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 460),
+                      child: CadenceStateCard(
+                        title: _section,
+                        description:
+                            'Scheduled in upcoming phases of the DoDroide build roadmap.',
+                        badgeLabel: 'Coming next',
+                        badgeTone: CadenceChipTone.primary,
+                        icon: Icons.settings_outlined,
+                      ),
+                    ),
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SectionTile extends StatelessWidget {
+  const _SectionTile({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.badge,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final String? badge;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.cadence;
+    final fg = selected ? c.onPrimaryContainer : c.onSurface;
+    return Material(
+      color: selected ? c.primaryContainer : c.surfaceContainer,
+      borderRadius: BorderRadius.circular(CadenceSpacing.radiusSm),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(CadenceSpacing.radiusSm),
+        child: Container(
+          constraints: const BoxConstraints(
+            minHeight: CadenceSpacing.touchTarget,
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(CadenceSpacing.radiusSm),
+            border: Border.all(color: selected ? c.primary : c.outlineVariant),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, size: 18, color: selected ? fg : c.onSurfaceVariant),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  label,
+                  style: CadenceTypography.labelLg.copyWith(color: fg),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (badge != null)
+                CadenceStatusChip(label: badge!, tone: CadenceChipTone.error),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

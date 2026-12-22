@@ -54,5 +54,11 @@
   "cancel": "বাতিল",
   "enable": "চালু করুন",
   "removeFromList": "তালিকা থেকে সরান",
-  "deleteProjectFiles": "ফাইলসহ মুছুন"
+  "deleteProjectFiles": "ফাইলসহ মুছুন",
+  "configEditorTitle": "Config এডিটর",
+  "validate": "যাচাই",
+  "formatJson": "ফরম্যাট",
+  "resetDefault": "ডিফল্ট",
+  "saveAndReload": "সেভ ও রিলোড",
+  "moveToKeystore": "Keystore-এ সরান"
 }

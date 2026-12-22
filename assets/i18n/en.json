@@ -54,5 +54,11 @@
   "cancel": "Cancel",
   "enable": "Enable",
   "removeFromList": "Remove from list",
-  "deleteProjectFiles": "Delete with files"
+  "deleteProjectFiles": "Delete with files",
+  "configEditorTitle": "Config editor",
+  "validate": "Validate",
+  "formatJson": "Format",
+  "resetDefault": "Reset",
+  "saveAndReload": "Save & Reload",
+  "moveToKeystore": "Move to Keystore"
 }

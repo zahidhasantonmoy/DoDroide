@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/common/phase_placeholder_screen.dart';
+import '../../features/config/config_editor_screen.dart';
 import '../../features/more/more_screen.dart';
 import '../../features/projects/projects_home_screen.dart';
+import '../../features/settings/settings_screen.dart';
 import '../../features/storage/storage_status_screen.dart';
 import '../errors/error_alert_center.dart';
 import '../i18n/app_localizations.dart';
@@ -70,11 +72,11 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/settings',
-            builder: (context, state) => const PhasePlaceholderScreen(
-              titleKey: 'navSettings',
-              phaseLabel: 'Phase 2 & 8 · Config & Health Check',
-              icon: Icons.settings_outlined,
-            ),
+            builder: (context, state) => const SettingsScreen(),
+          ),
+          GoRoute(
+            path: '/settings/config-editor',
+            builder: (context, state) => const ConfigEditorScreen(),
           ),
           GoRoute(
             path: '/more',
