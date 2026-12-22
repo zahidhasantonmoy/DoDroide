@@ -13,6 +13,9 @@ import '../../features/projects/projects_home_screen.dart';
 import '../../features/settings/models_keys_screen.dart';
 import '../../features/settings/permissions_settings_screen.dart';
 import '../../features/settings/settings_screen.dart';
+import '../../features/setup/app_lock_screen.dart';
+import '../../features/setup/health_check_screen.dart';
+import '../../features/setup/setup_wizard_screen.dart';
 import '../../features/storage/storage_status_screen.dart';
 import '../../features/tasks/tasks_backbone_screen.dart';
 import '../../features/terminal/terminal_screen.dart';
@@ -28,6 +31,14 @@ final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: '/projects',
     routes: [
+      GoRoute(
+        path: '/setup',
+        builder: (context, state) => const SetupWizardScreen(),
+      ),
+      GoRoute(
+        path: '/lock',
+        builder: (context, state) => const AppLockScreen(),
+      ),
       ShellRoute(
         builder: (context, state, child) =>
             AdaptiveShell(location: state.uri.path, child: child),
@@ -79,6 +90,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/settings/permissions',
             builder: (context, state) => const PermissionsSettingsScreen(),
+          ),
+          GoRoute(
+            path: '/settings/health',
+            builder: (context, state) => const HealthCheckScreen(),
           ),
           GoRoute(
             path: '/more',
@@ -221,7 +236,7 @@ class _TopBar extends ConsumerWidget {
           ),
           GestureDetector(
             onTap: () => context.go('/tasks'),
-            onLongPress: () => context.go('/settings'),
+            onLongPress: () => context.go('/settings/health'),
             child: CadenceStatusChip(
               label: isTablet ? '127.0.0.1:$chipPort' : '$chipPort',
               icon: Icons.circle,

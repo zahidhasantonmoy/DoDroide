@@ -223,6 +223,16 @@ void main() {
 
       expect(find.text('Token Auth Active'), findsOneWidget);
       expect(find.text('Run unit tests'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Daily API check'),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       expect(find.text('Daily API check'), findsOneWidget);
     });
   });

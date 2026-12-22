@@ -14,19 +14,54 @@ class TasksBackboneScreen extends ConsumerStatefulWidget {
       _TasksBackboneScreenState();
 }
 
+enum _TodoStatus { todo, doing, done }
+
+class _TodoItem {
+  const _TodoItem({
+    required this.id,
+    required this.title,
+    required this.status,
+  });
+
+  final String id;
+  final String title;
+  final _TodoStatus status;
+
+  _TodoItem copyWith({_TodoStatus? status}) =>
+      _TodoItem(id: id, title: title, status: status ?? this.status);
+}
+
 class _TasksBackboneScreenState extends ConsumerState<TasksBackboneScreen> {
   final _taskTitleCtrl = TextEditingController();
+  final _todoCtrl = TextEditingController();
   final _schedTitleCtrl = TextEditingController();
   final _cronCtrl = TextEditingController(text: '0 9 * * *');
   bool _wifiOnly = true;
   bool _chargingOnly = false;
+  int _todoSeq = 0;
+  final List<_TodoItem> _todos = [];
 
   @override
   void dispose() {
     _taskTitleCtrl.dispose();
+    _todoCtrl.dispose();
     _schedTitleCtrl.dispose();
     _cronCtrl.dispose();
     super.dispose();
+  }
+
+  void _cycleTodoStatus(String id) {
+    setState(() {
+      final idx = _todos.indexWhere((t) => t.id == id);
+      if (idx < 0) return;
+      final current = _todos[idx];
+      final next = switch (current.status) {
+        _TodoStatus.todo => _TodoStatus.doing,
+        _TodoStatus.doing => _TodoStatus.done,
+        _TodoStatus.done => _TodoStatus.todo,
+      };
+      _todos[idx] = current.copyWith(status: next);
+    });
   }
 
   @override
@@ -203,6 +238,108 @@ class _TasksBackboneScreenState extends ConsumerState<TasksBackboneScreen> {
                               .cancelTask(task.id),
                           icon: Icon(Icons.close, size: 18, color: c.error),
                         ),
+                    ],
+                  ),
+                ),
+              ),
+            const SizedBox(height: 16),
+            Text(
+              'Plan TODO Board (${_todos.length})',
+              style: CadenceTypography.titleLg.copyWith(color: c.onSurface),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _todoCtrl,
+                    decoration: const InputDecoration(
+                      hintText: 'Add plan item (tap chip to cycle status)…',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                CadenceButton(
+                  label: 'Add',
+                  icon: Icons.check_box_outlined,
+                  onPressed: () {
+                    final title = _todoCtrl.text.trim();
+                    if (title.isEmpty) return;
+                    setState(() {
+                      _todoSeq++;
+                      _todos.add(
+                        _TodoItem(
+                          id: 'todo_$_todoSeq',
+                          title: title,
+                          status: _TodoStatus.todo,
+                        ),
+                      );
+                    });
+                    _todoCtrl.clear();
+                  },
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            for (final todo in _todos)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(
+                      CadenceSpacing.radiusSm,
+                    ),
+                    border: Border.all(color: c.outlineVariant),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          todo.title,
+                          style: CadenceTypography.bodyMd.copyWith(
+                            color: todo.status == _TodoStatus.done
+                                ? c.onSurfaceVariant
+                                : c.onSurface,
+                            decoration: todo.status == _TodoStatus.done
+                                ? TextDecoration.lineThrough
+                                : null,
+                          ),
+                        ),
+                      ),
+                      GestureDetector(
+                        onTap: () => _cycleTodoStatus(todo.id),
+                        child: CadenceStatusChip(
+                          label: switch (todo.status) {
+                            _TodoStatus.todo => 'Todo',
+                            _TodoStatus.doing => 'Doing',
+                            _TodoStatus.done => 'Done',
+                          },
+                          tone: switch (todo.status) {
+                            _TodoStatus.todo => CadenceChipTone.neutral,
+                            _TodoStatus.doing => CadenceChipTone.warning,
+                            _TodoStatus.done => CadenceChipTone.success,
+                          },
+                        ),
+                      ),
+                      IconButton(
+                        constraints: const BoxConstraints(
+                          minWidth: 44,
+                          minHeight: 44,
+                        ),
+                        onPressed: () => setState(
+                          () => _todos.removeWhere((t) => t.id == todo.id),
+                        ),
+                        icon: Icon(
+                          Icons.delete_outline,
+                          size: 18,
+                          color: c.onSurfaceVariant,
+                        ),
+                      ),
                     ],
                   ),
                 ),

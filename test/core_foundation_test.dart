@@ -5,6 +5,7 @@ import 'package:dodroide/core/errors/error_alert_center.dart';
 import 'package:dodroide/core/logging/rotating_logger.dart';
 import 'package:dodroide/core/performance/low_ram_profile.dart';
 import 'package:dodroide/engine/engine_controller.dart';
+import 'package:dodroide/features/browser/browser_agent_screen.dart';
 import 'package:dodroide/features/projects/projects_controller.dart';
 import 'package:dodroide/features/storage/storage_models.dart';
 import 'package:dodroide/features/storage/storage_repository.dart';
@@ -150,7 +151,7 @@ void main() {
 
       await tester.tap(find.byIcon(Icons.public));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Phase 7'), findsWidgets);
+      expect(find.byType(BrowserAgentScreen), findsOneWidget);
     });
   });
 }

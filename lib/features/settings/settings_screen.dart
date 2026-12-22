@@ -7,6 +7,7 @@ import '../../core/theme/cadence_typography.dart';
 import '../../core/widgets/cadence_widgets.dart';
 import '../config/config_editor_screen.dart';
 import '../config/config_repository.dart';
+import '../setup/health_check_screen.dart';
 import 'models_keys_screen.dart';
 import 'permissions_settings_screen.dart';
 
@@ -40,6 +41,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       ('models', Icons.key_outlined, 'Models & keys', null),
       ('permissions', Icons.shield_outlined, 'Agent & permissions', null),
       ('health', Icons.health_and_safety_outlined, 'Health check', null),
+      ('lock', Icons.lock_outline, 'App Lock', null),
+      ('setup', Icons.rocket_launch_outlined, 'Setup wizard', null),
       ('general', Icons.tune, 'General & appearance', null),
     ];
 
@@ -69,6 +72,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     context.go('/settings/models');
                   } else if (id == 'permissions') {
                     context.go('/settings/permissions');
+                  } else if (id == 'health') {
+                    context.go('/settings/health');
+                  } else if (id == 'lock') {
+                    context.go('/lock');
+                  } else if (id == 'setup') {
+                    context.go('/setup');
                   } else {
                     setState(() => _section = id);
                   }
@@ -112,6 +121,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     onTap: () {
                       if (id == 'storage') {
                         context.go('/storage');
+                      } else if (id == 'lock') {
+                        context.go('/lock');
+                      } else if (id == 'setup') {
+                        context.go('/setup');
                       } else {
                         setState(() => _section = id);
                       }
@@ -126,6 +139,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             'config-editor' => const ConfigEditorScreen(embedded: true),
             'models' => const ModelsKeysScreen(embedded: true),
             'permissions' => const PermissionsSettingsScreen(embedded: true),
+            'health' => const HealthCheckScreen(embedded: true),
             _ => Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
