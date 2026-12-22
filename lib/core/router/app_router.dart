@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../features/browser/browser_agent_screen.dart';
 import '../../features/chat/chat_screen.dart';
-import '../../features/common/phase_placeholder_screen.dart';
 import '../../features/config/config_editor_screen.dart';
 import '../../features/ide/command_palette.dart';
 import '../../features/ide/diff_review_screen.dart';
@@ -58,11 +58,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/browser',
-            builder: (context, state) => const PhasePlaceholderScreen(
-              titleKey: 'navBrowser',
-              phaseLabel: 'Phase 7 · Browser Subagent',
-              icon: Icons.public,
-            ),
+            builder: (context, state) => const BrowserAgentScreen(),
           ),
           GoRoute(
             path: '/tasks',
