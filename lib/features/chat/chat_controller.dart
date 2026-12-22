@@ -6,6 +6,7 @@ import '../../core/security/secure_key_store.dart';
 import '../../engine/agent_loop.dart';
 import '../../engine/context_compactor.dart';
 import '../../engine/engine_controller.dart';
+import '../../engine/key_pool_store.dart';
 import '../../engine/llm_router.dart';
 import '../../engine/permission_evaluator.dart';
 import '../../engine/rules_skills_loader.dart';
@@ -228,23 +229,29 @@ class ChatController extends Notifier<ChatState> {
       final limits = (routerMap['limits'] as Map?) ?? const {};
       final cooldownSec = (limits['cooldownOnRateLimitSec'] as int?) ?? 60;
 
-      final providers = <ProviderEndpoint>[
-        if (rawProviders.isEmpty)
-          ProviderEndpoint(
-            name: 'default',
-            baseUrl: baseUrl,
-            model: 'auto',
-            apiKey: apiKey,
-          )
-        else
-          for (final p in rawProviders)
-            ProviderEndpoint(
-              name: ((p as Map)['name'] as String?) ?? 'provider',
-              baseUrl: (p['baseUrl'] as String?) ?? baseUrl,
-              model: (p['model'] as String?) ?? 'auto',
-              apiKey: apiKey,
-            ),
-      ];
+      final poolNotifier = ref.read(keyPoolControllerProvider.notifier);
+      final pooledProviders = await poolNotifier.buildActiveLlmEndpoints();
+      final searchEndpoints = await poolNotifier.buildActiveSearchEndpoints();
+
+      final providers = pooledProviders.isNotEmpty
+          ? pooledProviders
+          : <ProviderEndpoint>[
+              if (rawProviders.isEmpty)
+                ProviderEndpoint(
+                  name: 'default',
+                  baseUrl: baseUrl,
+                  model: 'auto',
+                  apiKey: apiKey,
+                )
+              else
+                for (final p in rawProviders)
+                  ProviderEndpoint(
+                    name: ((p as Map)['name'] as String?) ?? 'provider',
+                    baseUrl: (p['baseUrl'] as String?) ?? baseUrl,
+                    model: (p['model'] as String?) ?? 'auto',
+                    apiKey: apiKey,
+                  ),
+            ];
 
       final snap = _snapshotManager ??= SnapshotManager(
         backend,
@@ -255,6 +262,7 @@ class ChatController extends Notifier<ChatState> {
         backend: backend,
         projectRelativeRoot: projectRoot,
         snapshots: snap,
+        searchEndpoints: searchEndpoints,
         commandHook: (cmd) async {
           final res = await pty.runOneShot(
             command: cmd,
@@ -287,6 +295,7 @@ class ChatController extends Notifier<ChatState> {
           .map((m) => m.toLlmJson())
           .toList();
 
+      String? streamingMsgId;
       await loop.run(
         sessionId: state.sessionId,
         mode: state.mode,
@@ -313,9 +322,33 @@ class ChatController extends Notifier<ChatState> {
         },
         onEvent: (ev) {
           switch (ev.type) {
+            case 'provider_active':
+              state = state.copyWith(
+                activeProviderLabel: ev.text,
+                clearWaiting: true,
+              );
+            case 'waiting_cooldown':
+              state = state.copyWith(waitingCooldownText: ev.text);
+            case 'assistant_delta':
+              if (streamingMsgId == null) {
+                streamingMsgId = _nextId();
+                _appendMessageWithId(
+                  streamingMsgId!,
+                  ChatMessageRole.assistant,
+                  ev.text,
+                );
+              } else {
+                _appendToMessage(streamingMsgId!, ev.text);
+              }
             case 'assistant':
-              _appendMessage(ChatMessageRole.assistant, ev.text);
+              if (streamingMsgId != null) {
+                _replaceMessageText(streamingMsgId!, ev.text);
+                streamingMsgId = null;
+              } else {
+                _appendMessage(ChatMessageRole.assistant, ev.text);
+              }
             case 'tool_result':
+              streamingMsgId = null;
               _appendMessage(
                 ChatMessageRole.tool,
                 ev.text,
@@ -323,6 +356,7 @@ class ChatController extends Notifier<ChatState> {
               );
               state = state.copyWith(undoCount: snap.undoCount);
             case 'tool_denied':
+              streamingMsgId = null;
               _appendMessage(
                 ChatMessageRole.tool,
                 ev.text,
@@ -330,13 +364,28 @@ class ChatController extends Notifier<ChatState> {
                 isDenied: true,
               );
             case 'rate_limit':
+              if (ev.providerName != null) {
+                ref
+                    .read(keyPoolControllerProvider.notifier)
+                    .markStatus(
+                      ev.providerName!,
+                      KeyHealthStatus.cooldown,
+                      cooldownUntil: DateTime.now().add(
+                        Duration(seconds: cooldownSec),
+                      ),
+                    );
+              }
+              _appendMessage(ChatMessageRole.system, ev.text);
             case 'system':
               _appendMessage(ChatMessageRole.system, ev.text);
           }
         },
       );
     } on RateLimitExhaustedException catch (rl) {
-      state = state.copyWith(rateLimitCooldownSec: rl.retryAfterSeconds);
+      state = state.copyWith(
+        rateLimitCooldownSec: rl.retryAfterSeconds,
+        clearWaiting: true,
+      );
       ref
           .read(errorAlertCenterProvider.notifier)
           .report(
@@ -360,7 +409,11 @@ class ChatController extends Notifier<ChatState> {
       _appendMessage(ChatMessageRole.system, 'Error: $e');
     } finally {
       _activeLoop = null;
-      state = state.copyWith(isRunning: false, clearApproval: true);
+      state = state.copyWith(
+        isRunning: false,
+        clearApproval: true,
+        clearWaiting: true,
+      );
     }
   }
 
@@ -370,8 +423,24 @@ class ChatController extends Notifier<ChatState> {
     String? toolName,
     bool isDenied = false,
   }) {
+    _appendMessageWithId(
+      _nextId(),
+      role,
+      text,
+      toolName: toolName,
+      isDenied: isDenied,
+    );
+  }
+
+  void _appendMessageWithId(
+    String id,
+    ChatMessageRole role,
+    String text, {
+    String? toolName,
+    bool isDenied = false,
+  }) {
     final msg = ChatMessage(
-      id: _nextId(),
+      id: id,
       role: role,
       text: text,
       timestamp: DateTime.now(),
@@ -384,6 +453,42 @@ class ChatController extends Notifier<ChatState> {
                 100)
             .round();
     state = state.copyWith(messages: updated, tokenUsagePct: pct);
+  }
+
+  void _appendToMessage(String id, String delta) {
+    final updated = [
+      for (final m in state.messages)
+        if (m.id == id)
+          ChatMessage(
+            id: m.id,
+            role: m.role,
+            text: '${m.text}$delta',
+            timestamp: m.timestamp,
+            toolName: m.toolName,
+            isDenied: m.isDenied,
+          )
+        else
+          m,
+    ];
+    state = state.copyWith(messages: updated);
+  }
+
+  void _replaceMessageText(String id, String text) {
+    final updated = [
+      for (final m in state.messages)
+        if (m.id == id)
+          ChatMessage(
+            id: m.id,
+            role: m.role,
+            text: text,
+            timestamp: m.timestamp,
+            toolName: m.toolName,
+            isDenied: m.isDenied,
+          )
+        else
+          m,
+    ];
+    state = state.copyWith(messages: updated);
   }
 
   String _nextId() => 'm_${++_msgSeq}';

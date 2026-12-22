@@ -6,6 +6,7 @@ import '../../core/theme/cadence_theme.dart';
 import '../../core/theme/cadence_typography.dart';
 import '../../core/widgets/cadence_widgets.dart';
 import '../../engine/engine_controller.dart';
+import '../settings/freellmapi_import_sheet.dart';
 import '../storage/storage_repository.dart';
 import 'app_lock_controller.dart';
 import 'health_check_service.dart';
@@ -321,6 +322,22 @@ class _SetupWizardScreenState extends ConsumerState<SetupWizardScreen> {
                 style: CadenceTypography.bodyMd.copyWith(
                   color: c.onSurfaceVariant,
                 ),
+              ),
+              const SizedBox(height: 12),
+              CadenceButton(
+                label: 'Import freellmapi-keys.json',
+                icon: Icons.upload_file,
+                variant: CadenceButtonVariant.secondary,
+                onPressed: () async {
+                  final summary = await FreeLlmApiImportSheet.show(context);
+                  if (summary != null && mounted) {
+                    setState(
+                      () => _stepMessage =
+                          'Imported ${summary.addedCount} keys '
+                          '(${summary.llmCount} LLM · ${summary.searchCount} Search).',
+                    );
+                  }
+                },
               ),
               const SizedBox(height: 12),
               TextField(

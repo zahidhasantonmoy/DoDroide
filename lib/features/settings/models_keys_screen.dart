@@ -6,8 +6,11 @@ import '../../core/security/secure_key_store.dart';
 import '../../core/theme/cadence_theme.dart';
 import '../../core/theme/cadence_typography.dart';
 import '../../core/widgets/cadence_widgets.dart';
+import '../../engine/freellmapi_registry.dart';
+import '../../engine/key_pool_store.dart';
 import '../config/config_models.dart';
 import '../config/config_repository.dart';
+import 'freellmapi_import_sheet.dart';
 
 class ModelsKeysScreen extends ConsumerStatefulWidget {
   const ModelsKeysScreen({super.key, this.embedded = false});
@@ -28,6 +31,7 @@ class _ModelsKeysScreenState extends ConsumerState<ModelsKeysScreen> {
   bool _obscureKey = true;
   bool _loaded = false;
   String? _status;
+  String _poolFilter = 'all'; // all | llm | search | utility
 
   @override
   void initState() {
@@ -174,6 +178,13 @@ class _ModelsKeysScreenState extends ConsumerState<ModelsKeysScreen> {
               ),
             ),
             const SizedBox(height: 16),
+            _buildKeyPoolSection(context),
+            const SizedBox(height: 16),
+            Text(
+              'Manual Unified Fallback Key',
+              style: CadenceTypography.titleMd.copyWith(color: c.onSurface),
+            ),
+            const SizedBox(height: 8),
             TextField(
               controller: _baseUrlCtrl,
               style: CadenceTypography.monoMd.copyWith(color: c.onSurface),
@@ -248,6 +259,227 @@ class _ModelsKeysScreenState extends ConsumerState<ModelsKeysScreen> {
           ],
         );
       },
+    );
+  }
+
+  Widget _buildKeyPoolSection(BuildContext context) {
+    final c = context.cadence;
+    final poolAsync = ref.watch(keyPoolControllerProvider);
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: c.surfaceContainer,
+        borderRadius: BorderRadius.circular(CadenceSpacing.radiusMd),
+        border: Border.all(color: c.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'FreeLLMAPI Key Pool',
+            style: CadenceTypography.titleLg.copyWith(color: c.onSurface),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Import freellmapi-keys.json for automatic never-stop failover across free-tier LLM and web-search providers.',
+            style: CadenceTypography.bodySm.copyWith(color: c.onSurfaceVariant),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              CadenceButton(
+                label: 'Import JSON',
+                icon: Icons.upload_file,
+                onPressed: () async {
+                  final summary = await FreeLlmApiImportSheet.show(context);
+                  if (summary != null && mounted) {
+                    setState(
+                      () => _status =
+                          'Imported ${summary.addedCount} keys '
+                          '(${summary.llmCount} LLM · ${summary.searchCount} Search · ${summary.utilityCount} Utility)',
+                    );
+                  }
+                },
+              ),
+              CadenceButton(
+                label: 'Test & sync models',
+                icon: Icons.sync,
+                variant: CadenceButtonVariant.secondary,
+                onPressed: poolAsync.valueOrNull?.isBusy == true
+                    ? null
+                    : () async {
+                        final ok = await ref
+                            .read(keyPoolControllerProvider.notifier)
+                            .testAndSyncModels();
+                        if (mounted) {
+                          setState(
+                            () => _status = '$ok LLM provider(s) responded OK.',
+                          );
+                        }
+                      },
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          poolAsync.when(
+            loading: () => Text(
+              'Loading key pool…',
+              style: CadenceTypography.bodySm.copyWith(
+                color: c.onSurfaceVariant,
+              ),
+            ),
+            error: (e, _) => Text('Pool error: $e'),
+            data: (pool) {
+              final filtered = pool.entries.where((e) {
+                if (_poolFilter == 'all') return true;
+                return e.role.name == _poolFilter;
+              }).toList();
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final (id, label) in [
+                        ('all', 'All (${pool.entries.length})'),
+                        ('llm', 'LLM (${pool.llmCount})'),
+                        ('search', 'Search (${pool.searchCount})'),
+                        ('utility', 'Utility (${pool.utilityCount})'),
+                      ])
+                        ChoiceChip(
+                          label: Text(label),
+                          selected: _poolFilter == id,
+                          onSelected: (_) => setState(() => _poolFilter = id),
+                        ),
+                    ],
+                  ),
+                  if (pool.isBusy) ...[
+                    const SizedBox(height: 8),
+                    const LinearProgressIndicator(),
+                  ],
+                  const SizedBox(height: 8),
+                  if (filtered.isEmpty)
+                    Text(
+                      'No keys in this category yet. Tap "Import JSON" to upload or paste freellmapi-keys.json.',
+                      style: CadenceTypography.bodySm.copyWith(
+                        color: c.onSurfaceVariant,
+                      ),
+                    )
+                  else
+                    for (final entry in filtered)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: c.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(
+                              CadenceSpacing.radiusSm,
+                            ),
+                            border: Border.all(color: c.outlineVariant),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      entry.spec.displayName,
+                                      style: CadenceTypography.titleMd.copyWith(
+                                        color: c.onSurface,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    Text(
+                                      '${entry.platform} · ${entry.effectiveModel}',
+                                      style: CadenceTypography.monoSm.copyWith(
+                                        color: c.onSurfaceVariant,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              CadenceStatusChip(
+                                label: switch (entry.lastStatus) {
+                                  KeyHealthStatus.ready => 'Ready',
+                                  KeyHealthStatus.cooldown => 'Cooldown',
+                                  KeyHealthStatus.authError => 'Auth Err',
+                                  KeyHealthStatus.error => 'Err',
+                                  KeyHealthStatus.disabled => 'Off',
+                                },
+                                tone: switch (entry.lastStatus) {
+                                  KeyHealthStatus.ready =>
+                                    CadenceChipTone.success,
+                                  KeyHealthStatus.cooldown =>
+                                    CadenceChipTone.warning,
+                                  KeyHealthStatus.authError ||
+                                  KeyHealthStatus.error =>
+                                    CadenceChipTone.error,
+                                  KeyHealthStatus.disabled =>
+                                    CadenceChipTone.neutral,
+                                },
+                              ),
+                              if (entry.role == PlatformRole.llm)
+                                IconButton(
+                                  tooltip: 'Pin as primary',
+                                  constraints: const BoxConstraints(
+                                    minWidth: 36,
+                                    minHeight: 36,
+                                  ),
+                                  onPressed: () => ref
+                                      .read(keyPoolControllerProvider.notifier)
+                                      .pinToTop(entry.id),
+                                  icon: Icon(
+                                    entry.pinnedPriority > 0
+                                        ? Icons.push_pin
+                                        : Icons.push_pin_outlined,
+                                    size: 18,
+                                    color: entry.pinnedPriority > 0
+                                        ? c.primary
+                                        : c.onSurfaceVariant,
+                                  ),
+                                ),
+                              Switch(
+                                value: entry.enabled,
+                                onChanged: (_) => ref
+                                    .read(keyPoolControllerProvider.notifier)
+                                    .toggleEnabled(entry.id),
+                              ),
+                              IconButton(
+                                tooltip: 'Remove key',
+                                constraints: const BoxConstraints(
+                                  minWidth: 36,
+                                  minHeight: 36,
+                                ),
+                                onPressed: () => ref
+                                    .read(keyPoolControllerProvider.notifier)
+                                    .removeEntry(entry.id),
+                                icon: Icon(
+                                  Icons.delete_outline,
+                                  size: 18,
+                                  color: c.error,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
     );
   }
 }

@@ -61,29 +61,40 @@ class ProviderEndpoint {
     required this.baseUrl,
     required this.model,
     this.apiKey,
+    this.tier = 2,
+    this.fallbackModels = const [],
+    this.supportsTools = true,
   });
 
   final String name;
   final String baseUrl;
   final String model;
   final String? apiKey;
+  final int tier;
+  final List<String> fallbackModels;
+  final bool supportsTools;
 }
 
-/// Multi-provider OpenAI-compatible router with fallback chain, retry backoff, and 429 cooldown.
+/// Never-stop multi-provider OpenAI-compatible router with SSE streaming,
+/// instant mid-turn failover (429/402/401/403/5xx/timeout), per-key cooldowns,
+/// fallback model lists, and cancellable auto-wait countdown (up to 60s).
 class LlmRouter {
   LlmRouter({
     http.Client? client,
     this.cooldownOnRateLimitSec = 60,
-    this.maxRetries = 2,
-    this.retryBackoffSec = const [1, 2, 5],
+    this.maxRetries = 1,
+    this.retryBackoffSec = const [1, 2],
+    this.autoWaitMaxSec = 60,
   }) : _client = client ?? http.Client();
 
   final http.Client _client;
   final int cooldownOnRateLimitSec;
   final int maxRetries;
   final List<int> retryBackoffSec;
+  final int autoWaitMaxSec;
 
   final Map<String, DateTime> _cooldownUntil = {};
+  final Map<String, String> _lastErrorByProvider = {};
 
   bool isInCooldown(String providerName, [DateTime? now]) {
     final until = _cooldownUntil[providerName];
@@ -98,70 +109,159 @@ class LlmRouter {
     return diff > 0 ? diff : 0;
   }
 
+  String? lastErrorOf(String providerName) =>
+      _lastErrorByProvider[providerName];
+
+  void _setCooldown(String providerName, int seconds, String reason) {
+    _cooldownUntil[providerName] = DateTime.now().add(
+      Duration(seconds: seconds),
+    );
+    _lastErrorByProvider[providerName] = reason;
+  }
+
   Future<LlmResponse> chatCompletion({
     required List<ProviderEndpoint> providers,
     required List<Map<String, dynamic>> messages,
     List<Map<String, dynamic>> tools = const [],
     void Function(String deltaText)? onDelta,
+    void Function(String providerName, String model)? onProviderActive,
     void Function(String providerName, int cooldownSec)? onRateLimit,
+    void Function(String providerName, int statusCode, String reason)?
+    onFailover,
+    void Function(int secondsRemaining)? onWaitingCooldown,
+    bool Function()? isCancelled,
+    bool enableStreaming = true,
   }) async {
     if (providers.isEmpty) {
-      throw StateError('No LLM providers configured in app/router.json.');
+      throw StateError('No LLM providers configured.');
     }
 
-    Object? lastError;
-    var allRateLimited = true;
-    var minRemainingSec = cooldownOnRateLimitSec;
+    // Try up to 2 full passes (second pass runs after optional auto-wait).
+    for (var pass = 0; pass < 2; pass++) {
+      Object? lastError;
+      var allRateLimited = true;
+      var minRemainingSec = 1 << 30;
 
-    for (final provider in providers) {
-      if (isInCooldown(provider.name)) {
-        final rem = remainingCooldownSec(provider.name);
-        if (rem < minRemainingSec) minRemainingSec = rem;
-        continue;
-      }
-      allRateLimited = false;
+      for (final provider in providers) {
+        if (isCancelled?.call() == true) {
+          throw StateError('Run cancelled by user.');
+        }
 
-      for (var attempt = 0; attempt <= maxRetries; attempt++) {
-        try {
-          final resp = await _callSingle(
-            provider: provider,
-            messages: messages,
-            tools: tools,
-            onDelta: onDelta,
-          );
-          return resp;
-        } on _RateLimitSignal catch (rl) {
-          final cd = rl.retryAfterSec ?? cooldownOnRateLimitSec;
-          _cooldownUntil[provider.name] = DateTime.now().add(
-            Duration(seconds: cd),
-          );
-          if (cd < minRemainingSec) minRemainingSec = cd;
-          onRateLimit?.call(provider.name, cd);
-          lastError = RateLimitExhaustedException(cd);
-          allRateLimited = true;
-          break; // Immediately fail over to next provider
-        } catch (e) {
-          lastError = e;
-          if (attempt < maxRetries) {
-            final delaySec =
-                retryBackoffSec[attempt.clamp(0, retryBackoffSec.length - 1)];
-            await Future<void>.delayed(Duration(milliseconds: delaySec * 200));
+        if (isInCooldown(provider.name)) {
+          final rem = remainingCooldownSec(provider.name);
+          if (rem < minRemainingSec) minRemainingSec = rem;
+          continue;
+        }
+        allRateLimited = false;
+
+        final modelsToTry = <String>[
+          provider.model,
+          ...provider.fallbackModels.where((m) => m != provider.model),
+        ];
+
+        var providerExhausted = false;
+        for (final model in modelsToTry) {
+          if (providerExhausted || isCancelled?.call() == true) break;
+
+          onProviderActive?.call(provider.name, model);
+
+          for (var attempt = 0; attempt <= maxRetries; attempt++) {
+            try {
+              final resp = await _callSingle(
+                provider: provider,
+                model: model,
+                messages: messages,
+                tools: provider.supportsTools ? tools : const [],
+                onDelta: onDelta,
+                enableStreaming: enableStreaming,
+              );
+              _lastErrorByProvider.remove(provider.name);
+              return resp;
+            } on _RateLimitSignal catch (rl) {
+              final cd = rl.retryAfterSec ?? cooldownOnRateLimitSec;
+              _setCooldown(provider.name, cd, 'HTTP 429');
+              if (cd < minRemainingSec) minRemainingSec = cd;
+              onRateLimit?.call(provider.name, cd);
+              onFailover?.call(
+                provider.name,
+                429,
+                'Rate limit (cooldown ${cd}s)',
+              );
+              lastError = RateLimitExhaustedException(cd);
+              allRateLimited = true;
+              providerExhausted = true;
+              break;
+            } on _ProviderCooldownSignal catch (sig) {
+              _setCooldown(provider.name, sig.cooldownSec, sig.reason);
+              if (sig.cooldownSec < minRemainingSec) {
+                minRemainingSec = sig.cooldownSec;
+              }
+              onFailover?.call(provider.name, sig.statusCode, sig.reason);
+              lastError = HttpExceptionLike(sig.statusCode, sig.reason);
+              providerExhausted = true;
+              break;
+            } on _TryNextModelSignal catch (e) {
+              lastError = e;
+              break; // Move to next fallback model for this provider
+            } catch (e) {
+              lastError = e;
+              if (attempt < maxRetries) {
+                final delaySec =
+                    retryBackoffSec[attempt.clamp(
+                      0,
+                      retryBackoffSec.length - 1,
+                    )];
+                await Future<void>.delayed(
+                  Duration(milliseconds: delaySec * 200),
+                );
+              } else {
+                _setCooldown(provider.name, 30, e.toString());
+                onFailover?.call(
+                  provider.name,
+                  0,
+                  'Transient error — switching',
+                );
+              }
+            }
           }
         }
       }
+
+      if (minRemainingSec == (1 << 30)) {
+        minRemainingSec = cooldownOnRateLimitSec;
+      }
+
+      if (allRateLimited &&
+          pass == 0 &&
+          minRemainingSec > 0 &&
+          minRemainingSec <= autoWaitMaxSec &&
+          onWaitingCooldown != null) {
+        for (var sec = minRemainingSec; sec > 0; sec--) {
+          if (isCancelled?.call() == true) {
+            throw StateError('Run cancelled by user.');
+          }
+          onWaitingCooldown(sec);
+          await Future<void>.delayed(const Duration(seconds: 1));
+        }
+        continue; // Retry all providers cleanly!
+      }
+
+      if (allRateLimited) {
+        throw RateLimitExhaustedException(minRemainingSec);
+      }
+      throw lastError ?? StateError('All LLM providers failed.');
     }
 
-    if (allRateLimited) {
-      throw RateLimitExhaustedException(minRemainingSec);
-    }
-    throw lastError ?? StateError('All LLM providers failed.');
+    throw RateLimitExhaustedException(cooldownOnRateLimitSec);
   }
 
   Future<LlmResponse> _callSingle({
     required ProviderEndpoint provider,
+    required String model,
     required List<Map<String, dynamic>> messages,
     required List<Map<String, dynamic>> tools,
     void Function(String deltaText)? onDelta,
+    required bool enableStreaming,
   }) async {
     final normalizedBase = provider.baseUrl.endsWith('/')
         ? provider.baseUrl.substring(0, provider.baseUrl.length - 1)
@@ -169,9 +269,9 @@ class LlmRouter {
     final uri = Uri.parse('$normalizedBase/chat/completions');
 
     final body = <String, dynamic>{
-      'model': provider.model,
+      'model': model,
       'messages': messages,
-      'stream': false,
+      'stream': enableStreaming && onDelta != null,
       if (tools.isNotEmpty) 'tools': tools,
     };
 
@@ -181,19 +281,177 @@ class LlmRouter {
         'Authorization': 'Bearer ${provider.apiKey}',
     };
 
+    if (enableStreaming && onDelta != null) {
+      final request = http.Request('POST', uri)
+        ..headers.addAll(headers)
+        ..body = jsonEncode(body);
+      final streamed = await _client
+          .send(request)
+          .timeout(const Duration(seconds: 45));
+
+      _checkStatusCode(
+        streamed.statusCode,
+        streamed.headers,
+        streamed.statusCode >= 200 && streamed.statusCode < 300
+            ? ''
+            : await streamed.stream.bytesToString(),
+      );
+
+      final contentType = streamed.headers['content-type'] ?? '';
+      if (contentType.contains('text/event-stream')) {
+        return _parseSseStream(
+          stream: streamed.stream,
+          providerName: provider.name,
+          model: model,
+          onDelta: onDelta,
+        );
+      }
+      final rawBody = await streamed.stream.bytesToString();
+      return _parseJsonResponse(
+        rawBody: rawBody,
+        providerName: provider.name,
+        model: model,
+        onDelta: onDelta,
+      );
+    }
+
     final response = await _client
         .post(uri, headers: headers, body: jsonEncode(body))
         .timeout(const Duration(seconds: 45));
+    _checkStatusCode(response.statusCode, response.headers, response.body);
 
-    if (response.statusCode == 429) {
-      final retryHeader = int.tryParse(response.headers['retry-after'] ?? '');
+    return _parseJsonResponse(
+      rawBody: response.body,
+      providerName: provider.name,
+      model: model,
+      onDelta: onDelta,
+    );
+  }
+
+  void _checkStatusCode(
+    int statusCode,
+    Map<String, String> headers,
+    String body,
+  ) {
+    if (statusCode == 429) {
+      final retryHeader = int.tryParse(headers['retry-after'] ?? '');
       throw _RateLimitSignal(retryHeader);
     }
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw HttpExceptionLike(response.statusCode, response.body);
+    if (statusCode == 402) {
+      throw const _ProviderCooldownSignal(402, 1800, 'Quota exhausted (402)');
+    }
+    if (statusCode == 401 || statusCode == 403) {
+      throw _ProviderCooldownSignal(
+        statusCode,
+        3600,
+        'Auth error ($statusCode)',
+      );
+    }
+    if (statusCode == 404 ||
+        (statusCode == 400 &&
+            body.toLowerCase().contains('model') &&
+            (body.toLowerCase().contains('not found') ||
+                body.toLowerCase().contains('does not exist')))) {
+      throw _TryNextModelSignal('Model unavailable ($statusCode)');
+    }
+    if (statusCode >= 500) {
+      throw _ProviderCooldownSignal(
+        statusCode,
+        30,
+        'Server error ($statusCode)',
+      );
+    }
+    if (statusCode < 200 || statusCode >= 300) {
+      throw HttpExceptionLike(statusCode, body);
+    }
+  }
+
+  Future<LlmResponse> _parseSseStream({
+    required http.ByteStream stream,
+    required String providerName,
+    required String model,
+    required void Function(String deltaText) onDelta,
+  }) async {
+    final contentBuf = StringBuffer();
+    final toolBuilders = <int, _ToolCallAccumulator>{};
+    var promptTokens = 0;
+    var completionTokens = 0;
+
+    final lines = stream
+        .transform(utf8.decoder)
+        .transform(const LineSplitter());
+    await for (final line in lines) {
+      final trimmed = line.trim();
+      if (!trimmed.startsWith('data:')) continue;
+      final data = trimmed.substring(5).trim();
+      if (data == '[DONE]' || data.isEmpty) continue;
+      try {
+        final decoded = jsonDecode(data) as Map<String, dynamic>;
+        final usage = decoded['usage'] as Map<String, dynamic>?;
+        if (usage != null) {
+          promptTokens = (usage['prompt_tokens'] as int?) ?? promptTokens;
+          completionTokens =
+              (usage['completion_tokens'] as int?) ?? completionTokens;
+        }
+        final choices = (decoded['choices'] as List<dynamic>?) ?? const [];
+        if (choices.isEmpty) continue;
+        final delta =
+            ((choices.first as Map<String, dynamic>)['delta']
+                as Map<String, dynamic>?) ??
+            const {};
+        final text = delta['content'] as String?;
+        if (text != null && text.isNotEmpty) {
+          contentBuf.write(text);
+          onDelta(text);
+        }
+        final rawTcs = delta['tool_calls'] as List<dynamic>?;
+        if (rawTcs != null) {
+          for (final tc in rawTcs) {
+            final map = tc as Map<String, dynamic>;
+            final idx = (map['index'] as int?) ?? 0;
+            final acc = toolBuilders.putIfAbsent(idx, _ToolCallAccumulator.new);
+            if (map['id'] is String) acc.id = map['id'] as String;
+            final fn = map['function'] as Map<String, dynamic>?;
+            if (fn != null) {
+              if (fn['name'] is String) acc.name += fn['name'] as String;
+              if (fn['arguments'] is String) {
+                acc.arguments += fn['arguments'] as String;
+              }
+            }
+          }
+        }
+      } catch (_) {}
     }
 
-    final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+    final sortedKeys = toolBuilders.keys.toList()..sort();
+    final toolCalls = [
+      for (final k in sortedKeys)
+        LlmToolCall(
+          id: toolBuilders[k]!.id.isEmpty ? 'call_$k' : toolBuilders[k]!.id,
+          name: toolBuilders[k]!.name,
+          argumentsJson: toolBuilders[k]!.arguments.isEmpty
+              ? '{}'
+              : toolBuilders[k]!.arguments,
+        ),
+    ];
+
+    return LlmResponse(
+      providerName: providerName,
+      model: model,
+      content: contentBuf.toString(),
+      toolCalls: toolCalls,
+      promptTokens: promptTokens,
+      completionTokens: completionTokens,
+    );
+  }
+
+  LlmResponse _parseJsonResponse({
+    required String rawBody,
+    required String providerName,
+    required String model,
+    void Function(String deltaText)? onDelta,
+  }) {
+    final decoded = jsonDecode(rawBody) as Map<String, dynamic>;
     final choices = (decoded['choices'] as List<dynamic>?) ?? const [];
     final firstChoice = choices.isNotEmpty
         ? choices.first as Map<String, dynamic>
@@ -226,8 +484,8 @@ class LlmRouter {
         (decoded['usage'] as Map<String, dynamic>?) ??
         const <String, dynamic>{};
     return LlmResponse(
-      providerName: provider.name,
-      model: provider.model,
+      providerName: providerName,
+      model: model,
       content: content,
       toolCalls: toolCalls,
       promptTokens: (usage['prompt_tokens'] as int?) ?? 0,
@@ -238,9 +496,29 @@ class LlmRouter {
   void dispose() => _client.close();
 }
 
+class _ToolCallAccumulator {
+  String id = '';
+  String name = '';
+  String arguments = '';
+}
+
 class _RateLimitSignal implements Exception {
   const _RateLimitSignal(this.retryAfterSec);
   final int? retryAfterSec;
+}
+
+class _ProviderCooldownSignal implements Exception {
+  const _ProviderCooldownSignal(this.statusCode, this.cooldownSec, this.reason);
+  final int statusCode;
+  final int cooldownSec;
+  final String reason;
+}
+
+class _TryNextModelSignal implements Exception {
+  const _TryNextModelSignal(this.reason);
+  final String reason;
+  @override
+  String toString() => reason;
 }
 
 class HttpExceptionLike implements Exception {

@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'context_compactor.dart';
 import 'llm_router.dart';
 import 'permission_evaluator.dart';
+import 'repo_map.dart';
 import 'rules_skills_loader.dart';
 import 'session_journal.dart';
+import 'tool_call_parser.dart';
 import 'tools/agent_tools.dart';
 
 enum AgentMode { fast, planning, ask }
@@ -24,18 +27,28 @@ class AgentLoopEvent {
     this.toolArgs,
     this.toolOutput,
     this.approved,
+    this.providerName,
+    this.model,
   });
 
-  final String
-  type; // assistant | tool_call | tool_result | tool_denied | system | rate_limit
+  /// assistant | assistant_delta | tool_call | tool_result | tool_denied | system | rate_limit | provider_active | waiting_cooldown
+  final String type;
   final String text;
   final String? toolName;
   final Map<String, dynamic>? toolArgs;
   final String? toolOutput;
   final bool? approved;
+  final String? providerName;
+  final String? model;
 }
 
-/// Core multi-step agent loop wired to LLM router, permission gate, tools, snapshots, and journal.
+/// Pro Coding Agent Loop:
+/// - 25-step budget with automatic mid-run context compaction
+/// - Compact Repo Map + Pro engineering system prompt
+/// - Real-time SSE streaming deltas
+/// - Dual tool-call parsing (native OpenAI + XML/JSON fallback)
+/// - Stuck-loop detector with Tier-1 stronger-model escalation
+/// - Auto-verify self-correction nudge after file mutations
 class AgentLoop {
   AgentLoop({
     required this.router,
@@ -43,10 +56,12 @@ class AgentLoop {
     required this.permissions,
     required this.rulesLoader,
     this.journal,
+    this.compactor = const ContextCompactor(),
     this.projectRelativeRoot = '',
     this.projectName = 'project',
-    this.maxSteps = 8,
+    this.maxSteps = 25,
     this.inlineOutputLimit = 4096,
+    this.enableStreaming = true,
   });
 
   final LlmRouter router;
@@ -54,10 +69,12 @@ class AgentLoop {
   final PermissionEvaluator permissions;
   final RulesSkillsLoader rulesLoader;
   final SessionJournal? journal;
+  final ContextCompactor compactor;
   final String projectRelativeRoot;
   final String projectName;
   final int maxSteps;
   final int inlineOutputLimit;
+  final bool enableStreaming;
 
   bool _cancelled = false;
 
@@ -74,19 +91,41 @@ class AgentLoop {
     required AgentStepCallback onEvent,
   }) async {
     _cancelled = false;
-    final systemPrompt = await rulesLoader.buildSystemContext(
+    final baseContext = await rulesLoader.buildSystemContext(
       projectRelativeRoot: projectRelativeRoot,
     );
+    final repoMap = await RepoMapBuilder.build(
+      tools.backend,
+      projectRelativeRoot: projectRelativeRoot,
+    );
+
     final modeHint = switch (mode) {
       AgentMode.planning =>
-        '\nMode: PLANNING. Present a clear step-by-step plan before mutating files.',
+        '\nMode: PLANNING. Present a concise step-by-step plan before mutating files.',
       AgentMode.ask => '\nMode: ASK (read-only). Do NOT write or edit files.',
       AgentMode.fast =>
-        '\nMode: FAST. Execute concisely using tools when needed.',
+        '\nMode: FAST. Inspect before editing, apply minimal surgical patches, and verify your changes.',
     };
 
-    final messages = <Map<String, dynamic>>[
-      {'role': 'system', 'content': '$systemPrompt$modeHint'},
+    final repoSection = repoMap.isNotEmpty
+        ? '\n\n## Repository Map\n```\n$repoMap\n```'
+        : '';
+
+    const harnessDiscipline = '''
+
+## Engineering Discipline
+- Always call `read_file` to inspect exact lines before calling `edit_file`.
+- Prefer surgical `edit_file` patches over rewriting entire files.
+- After editing code, verify your changes if a check command is available.
+- If a tool returns an error, diagnose the exact message and try a corrected call.
+- If native tool calling is unavailable, emit `<tool_call>{"name":"tool_name","arguments":{...}}</tool_call>`.
+''';
+
+    var messages = <Map<String, dynamic>>[
+      {
+        'role': 'system',
+        'content': '$baseContext$modeHint$harnessDiscipline$repoSection',
+      },
       ...conversation,
     ];
 
@@ -97,6 +136,7 @@ class AgentLoop {
                   'read_file',
                   'list_dir',
                   'search_files',
+                  'web_search',
                   'web_fetch',
                 }.contains((t['function'] as Map)['name']),
               )
@@ -107,8 +147,14 @@ class AgentLoop {
       sessionId,
       JournalEventType.runStarted,
       0,
-      'Agent run started (${mode.name})',
+      'Pro agent run started (${mode.name})',
     );
+
+    var activeProviders = List<ProviderEndpoint>.from(providers);
+    var mutatedFiles = false;
+    var verifyPrompted = false;
+    String? lastFailureSig;
+    var repeatFailureCount = 0;
 
     for (var step = 1; step <= maxSteps; step++) {
       if (_cancelled) {
@@ -122,26 +168,108 @@ class AgentLoop {
         return;
       }
 
+      // Automatic mid-run context compaction if above 75% token budget
+      if (compactor.usageRatio(messages) >= 0.75) {
+        final compacted = compactor.compact(messages);
+        if (compacted.didCompact) {
+          messages = compacted.messages;
+          onEvent(
+            AgentLoopEvent(
+              type: 'system',
+              text:
+                  'Auto-compacted ${compacted.compactedCount} message(s) to preserve context budget.',
+            ),
+          );
+        }
+      }
+
       final resp = await router.chatCompletion(
-        providers: providers,
+        providers: activeProviders,
         messages: messages,
         tools: toolSchemas,
+        enableStreaming: enableStreaming,
+        isCancelled: () => _cancelled,
+        onProviderActive: (name, model) {
+          onEvent(
+            AgentLoopEvent(
+              type: 'provider_active',
+              text: '$name · $model',
+              providerName: name,
+              model: model,
+            ),
+          );
+        },
+        onDelta: (delta) {
+          onEvent(AgentLoopEvent(type: 'assistant_delta', text: delta));
+        },
         onRateLimit: (name, cd) {
           onEvent(
             AgentLoopEvent(
               type: 'rate_limit',
               text:
-                  'Provider "$name" rate-limited (429). Cooldown ${cd}s — trying fallback…',
+                  'Provider "$name" rate-limited (429). Cooldown ${cd}s — switching…',
+              providerName: name,
+            ),
+          );
+        },
+        onFailover: (name, code, reason) {
+          onEvent(
+            AgentLoopEvent(
+              type: 'rate_limit',
+              text: 'Failover from "$name" ($reason) — continuing…',
+              providerName: name,
+            ),
+          );
+        },
+        onWaitingCooldown: (sec) {
+          onEvent(
+            AgentLoopEvent(
+              type: 'waiting_cooldown',
+              text: 'All keys cooling down — resuming in ${sec}s…',
             ),
           );
         },
       );
 
-      if (resp.content.isNotEmpty) {
-        onEvent(AgentLoopEvent(type: 'assistant', text: resp.content));
+      // Dual Tool-Call Parser: native OpenAI tool_calls OR XML/JSON fallback
+      var toolCalls = resp.toolCalls;
+      var assistantText = resp.content;
+      if (toolCalls.isEmpty && assistantText.isNotEmpty) {
+        final parsed = ToolCallParser.extractFromText(assistantText);
+        if (parsed.calls.isNotEmpty) {
+          toolCalls = parsed.calls;
+          assistantText = parsed.cleanedText;
+        }
       }
 
-      if (resp.toolCalls.isEmpty) {
+      if (assistantText.isNotEmpty) {
+        onEvent(
+          AgentLoopEvent(
+            type: 'assistant',
+            text: assistantText,
+            providerName: resp.providerName,
+            model: resp.model,
+          ),
+        );
+      }
+
+      if (toolCalls.isEmpty) {
+        // Auto-verify self-correction nudge after file mutations
+        if (mutatedFiles &&
+            !verifyPrompted &&
+            mode != AgentMode.ask &&
+            tools.commandHook != null &&
+            step < maxSteps - 1) {
+          verifyPrompted = true;
+          messages.add({'role': 'assistant', 'content': assistantText});
+          messages.add({
+            'role': 'user',
+            'content':
+                'You modified files in this task. Before concluding, run a quick verification check (e.g., analyzer/tests/syntax check) using `run_command` or confirm briefly if none applies.',
+          });
+          continue;
+        }
+
         await _logJournal(
           sessionId,
           JournalEventType.runCompleted,
@@ -153,8 +281,8 @@ class AgentLoop {
 
       messages.add({
         'role': 'assistant',
-        'content': resp.content,
-        'tool_calls': resp.toolCalls
+        'content': assistantText,
+        'tool_calls': toolCalls
             .map(
               (tc) => {
                 'id': tc.id,
@@ -165,7 +293,7 @@ class AgentLoop {
             .toList(),
       });
 
-      for (final call in resp.toolCalls) {
+      for (final call in toolCalls) {
         if (_cancelled) break;
         final args = call.parsedArguments;
         onEvent(
@@ -234,9 +362,45 @@ class AgentLoop {
         }
 
         final rawResult = await tools.execute(call.name, args);
+        if (call.name == 'write_file' || call.name == 'edit_file') {
+          mutatedFiles = true;
+        }
+
         final bounded = rawResult.length > inlineOutputLimit
             ? '${rawResult.substring(0, inlineOutputLimit)}\n...[truncated]'
             : rawResult;
+
+        // Stuck-loop detector: escalate to Tier-1 coding model after 2 repeat failures
+        if (bounded.startsWith('Error:')) {
+          final sig = '${call.name}::${args['path'] ?? ''}';
+          if (sig == lastFailureSig) {
+            repeatFailureCount++;
+          } else {
+            lastFailureSig = sig;
+            repeatFailureCount = 1;
+          }
+          if (repeatFailureCount >= 2) {
+            activeProviders = List<ProviderEndpoint>.from(activeProviders)
+              ..sort((a, b) => a.tier.compareTo(b.tier));
+            onEvent(
+              AgentLoopEvent(
+                type: 'system',
+                text:
+                    'Repeated error detected on ${call.name} — escalating to Tier-1 coding model with recovery hint.',
+              ),
+            );
+            messages.add({
+              'role': 'tool',
+              'tool_call_id': call.id,
+              'content':
+                  '$bounded\n[HARNESS HINT]: This failed $repeatFailureCount times. Inspect the file with read_file or choose a different approach.',
+            });
+            continue;
+          }
+        } else {
+          lastFailureSig = null;
+          repeatFailureCount = 0;
+        }
 
         onEvent(
           AgentLoopEvent(
@@ -266,7 +430,7 @@ class AgentLoop {
       sessionId,
       JournalEventType.runCompleted,
       maxSteps,
-      'Reached max steps',
+      'Reached max steps ($maxSteps)',
     );
   }
 

@@ -51,6 +51,8 @@ class ChatState {
     this.pendingApproval,
     this.rateLimitCooldownSec = 0,
     this.undoCount = 0,
+    this.activeProviderLabel,
+    this.waitingCooldownText,
   });
 
   final String sessionId;
@@ -61,6 +63,8 @@ class ChatState {
   final ChatApprovalRequest? pendingApproval;
   final int rateLimitCooldownSec;
   final int undoCount;
+  final String? activeProviderLabel;
+  final String? waitingCooldownText;
 
   ChatState copyWith({
     String? sessionId,
@@ -72,6 +76,9 @@ class ChatState {
     bool clearApproval = false,
     int? rateLimitCooldownSec,
     int? undoCount,
+    String? activeProviderLabel,
+    String? waitingCooldownText,
+    bool clearWaiting = false,
   }) {
     return ChatState(
       sessionId: sessionId ?? this.sessionId,
@@ -84,6 +91,10 @@ class ChatState {
           : (pendingApproval ?? this.pendingApproval),
       rateLimitCooldownSec: rateLimitCooldownSec ?? this.rateLimitCooldownSec,
       undoCount: undoCount ?? this.undoCount,
+      activeProviderLabel: activeProviderLabel ?? this.activeProviderLabel,
+      waitingCooldownText: clearWaiting
+          ? null
+          : (waitingCooldownText ?? this.waitingCooldownText),
     );
   }
 }

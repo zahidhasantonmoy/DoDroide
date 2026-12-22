@@ -22,11 +22,14 @@ import kotlinx.coroutines.withContext
 class SafPlugin(private val activity: Activity) : MethodChannel.MethodCallHandler {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var pendingPickResult: MethodChannel.Result? = null
+    private var pendingJsonResult: MethodChannel.Result? = null
     private var pendingAllowRoot: Boolean = false
 
     companion object {
         const val CHANNEL_NAME = "com.dodroide.app/saf"
         const val REQUEST_CODE_PICK_TREE = 4101
+        const val REQUEST_CODE_PICK_JSON = 4102
+        private const val MAX_JSON_BYTES = 1024 * 1024 // 1 MB
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -116,6 +119,19 @@ class SafPlugin(private val activity: Activity) : MethodChannel.MethodCallHandle
                     src.renameTo(newName)
                 }
             }
+            "pickJsonFile" -> {
+                if (pendingJsonResult != null) {
+                    result.error("SAF_BUSY", "File picker is already open.", null)
+                    return
+                }
+                pendingJsonResult = result
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/plain", "*/*"))
+                }
+                activity.startActivityForResult(intent, REQUEST_CODE_PICK_JSON)
+            }
             "exists" -> runIo(result) {
                 val treeUri = requireTreeUri(call)
                 val relativePath = call.argument<String>("relativePath") ?: ""
@@ -132,6 +148,31 @@ class SafPlugin(private val activity: Activity) : MethodChannel.MethodCallHandle
     }
 
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        if (requestCode == REQUEST_CODE_PICK_JSON) {
+            val result = pendingJsonResult ?: return false
+            pendingJsonResult = null
+            if (resultCode != Activity.RESULT_OK || data?.data == null) {
+                result.success(null)
+                return true
+            }
+            val uri = data.data!!
+            runIo(result) {
+                activity.contentResolver.openInputStream(uri)?.use { stream ->
+                    val buffer = ByteArray(MAX_JSON_BYTES + 1)
+                    var total = 0
+                    while (total < buffer.size) {
+                        val read = stream.read(buffer, total, buffer.size - total)
+                        if (read <= 0) break
+                        total += read
+                    }
+                    if (total > MAX_JSON_BYTES) {
+                        throw IllegalStateException("JSON file exceeds 1 MB limit.")
+                    }
+                    String(buffer, 0, total, Charsets.UTF_8)
+                } ?: throw IllegalStateException("Unable to read selected file.")
+            }
+            return true
+        }
         if (requestCode != REQUEST_CODE_PICK_TREE) return false
         val result = pendingPickResult ?: return false
         pendingPickResult = null
@@ -170,6 +211,7 @@ class SafPlugin(private val activity: Activity) : MethodChannel.MethodCallHandle
 
     fun dispose() {
         pendingPickResult = null
+        pendingJsonResult = null
     }
 
     private fun isRootStorageDocId(docId: String): Boolean {

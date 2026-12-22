@@ -105,6 +105,47 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           ),
         ),
 
+        // Active provider & auto-wait status bar
+        if (state.activeProviderLabel != null)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            color: c.surfaceContainer,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                CadenceStatusChip(
+                  label: state.activeProviderLabel!,
+                  icon: Icons.hub_outlined,
+                  tone: CadenceChipTone.primary,
+                ),
+                if (state.isRunning)
+                  Text(
+                    'Streaming…',
+                    style: CadenceTypography.monoSm.copyWith(
+                      color: c.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+
+        // Waiting cooldown countdown banner
+        if (state.waitingCooldownText != null)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            color: c.warningContainer,
+            child: Text(
+              state.waitingCooldownText!,
+              style: CadenceTypography.monoSm.copyWith(
+                color: c.onWarningContainer,
+              ),
+            ),
+          ),
+
         // Rate-limit cooldown banner
         if (state.rateLimitCooldownSec > 0)
           Container(

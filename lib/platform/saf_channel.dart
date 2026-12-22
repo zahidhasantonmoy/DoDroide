@@ -144,6 +144,14 @@ class SafChannel {
     }
   }
 
+  Future<String?> pickJsonFileText() async {
+    try {
+      return await _channel.invokeMethod<String>('pickJsonFile');
+    } on PlatformException catch (e) {
+      throw SafException(e.code, e.message ?? 'JSON file picker failed.');
+    }
+  }
+
   Future<int> getFreeSpaceBytes({String? path}) async {
     try {
       return await _channel.invokeMethod<int>('getFreeSpaceBytes', {
