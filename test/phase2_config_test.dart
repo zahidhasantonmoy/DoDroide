@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:dodroide/app.dart';
 import 'package:dodroide/core/security/secure_key_store.dart';
+import 'package:dodroide/engine/engine_controller.dart';
 import 'package:dodroide/features/config/config_layer_merger.dart';
 import 'package:dodroide/features/config/config_models.dart';
 import 'package:dodroide/features/config/config_repository.dart';
@@ -25,6 +26,15 @@ class _FakeStorageCtrl extends StorageController {
 class _FakeProjectsCtrl extends ProjectsController {
   @override
   Future<ProjectsState> build() async => const ProjectsState();
+}
+
+class _FakeEngineCtrl extends EngineController {
+  @override
+  Future<EngineState> build() async => const EngineState(
+    health: EngineHealth.healthy,
+    port: 4096,
+    authToken: 'test-token',
+  );
 }
 
 class _FakeConfigCtrl extends ConfigController {
@@ -150,6 +160,7 @@ void main() {
             storageControllerProvider.overrideWith(_FakeStorageCtrl.new),
             projectsControllerProvider.overrideWith(_FakeProjectsCtrl.new),
             configControllerProvider.overrideWith(_FakeConfigCtrl.new),
+            engineControllerProvider.overrideWith(_FakeEngineCtrl.new),
           ],
           child: const DoDroideApp(),
         ),
@@ -177,6 +188,7 @@ void main() {
             storageControllerProvider.overrideWith(_FakeStorageCtrl.new),
             projectsControllerProvider.overrideWith(_FakeProjectsCtrl.new),
             configControllerProvider.overrideWith(_FakeConfigCtrl.new),
+            engineControllerProvider.overrideWith(_FakeEngineCtrl.new),
           ],
           child: const DoDroideApp(),
         ),

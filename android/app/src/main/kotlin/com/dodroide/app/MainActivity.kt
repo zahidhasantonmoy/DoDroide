@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.StrictMode
 import android.view.WindowManager
 import com.dodroide.app.saf.SafPlugin
+import com.dodroide.app.service.BackgroundPlugin
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -47,6 +48,9 @@ class MainActivity : FlutterActivity(), ComponentCallbacks2 {
         safPlugin = SafPlugin(this)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SafPlugin.CHANNEL_NAME)
             .setMethodCallHandler(safPlugin)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, BackgroundPlugin.CHANNEL_NAME)
+            .setMethodCallHandler(BackgroundPlugin(this))
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, systemChannel)
             .setMethodCallHandler { call, result ->

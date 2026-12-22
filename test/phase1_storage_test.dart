@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:dodroide/app.dart';
 import 'package:dodroide/core/security/path_sandbox.dart';
+import 'package:dodroide/engine/engine_controller.dart';
 import 'package:dodroide/features/projects/project_models.dart';
 import 'package:dodroide/features/projects/projects_controller.dart';
 import 'package:dodroide/features/storage/fast_mode_sync.dart';
@@ -27,6 +28,15 @@ class _FakeProjectsController extends ProjectsController {
 
   @override
   Future<ProjectsState> build() async => initial;
+}
+
+class _FakeEngineController extends EngineController {
+  @override
+  Future<EngineState> build() async => const EngineState(
+    health: EngineHealth.healthy,
+    port: 4096,
+    authToken: 'test-token',
+  );
 }
 
 void main() {
@@ -231,6 +241,7 @@ void main() {
             projectsControllerProvider.overrideWith(
               () => _FakeProjectsController(fakeProjects),
             ),
+            engineControllerProvider.overrideWith(_FakeEngineController.new),
           ],
           child: const DoDroideApp(),
         ),

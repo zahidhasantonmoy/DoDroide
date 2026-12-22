@@ -4,6 +4,7 @@ import 'package:dodroide/core/errors/app_error.dart';
 import 'package:dodroide/core/errors/error_alert_center.dart';
 import 'package:dodroide/core/logging/rotating_logger.dart';
 import 'package:dodroide/core/performance/low_ram_profile.dart';
+import 'package:dodroide/engine/engine_controller.dart';
 import 'package:dodroide/features/projects/projects_controller.dart';
 import 'package:dodroide/features/storage/storage_models.dart';
 import 'package:dodroide/features/storage/storage_repository.dart';
@@ -23,6 +24,15 @@ class _TestStorageController extends StorageController {
 class _TestProjectsController extends ProjectsController {
   @override
   Future<ProjectsState> build() async => const ProjectsState();
+}
+
+class _TestEngineController extends EngineController {
+  @override
+  Future<EngineState> build() async => const EngineState(
+    health: EngineHealth.healthy,
+    port: 4096,
+    authToken: 'test-token',
+  );
 }
 
 void main() {
@@ -95,6 +105,7 @@ void main() {
     List<Override> testOverrides() => [
       storageControllerProvider.overrideWith(_TestStorageController.new),
       projectsControllerProvider.overrideWith(_TestProjectsController.new),
+      engineControllerProvider.overrideWith(_TestEngineController.new),
     ];
 
     testWidgets(

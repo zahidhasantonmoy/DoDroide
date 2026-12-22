@@ -7,6 +7,8 @@ import '../../features/more/more_screen.dart';
 import '../../features/projects/projects_home_screen.dart';
 import '../../features/settings/settings_screen.dart';
 import '../../features/storage/storage_status_screen.dart';
+import '../../features/tasks/tasks_backbone_screen.dart';
+import '../../engine/engine_controller.dart';
 import '../errors/error_alert_center.dart';
 import '../i18n/app_localizations.dart';
 import '../performance/low_ram_profile.dart';
@@ -64,11 +66,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/tasks',
-            builder: (context, state) => const PhasePlaceholderScreen(
-              titleKey: 'navTasks',
-              phaseLabel: 'Phase 3 & 8 · Tasks & Scheduler',
-              icon: Icons.schedule,
-            ),
+            builder: (context, state) => const TasksBackboneScreen(),
           ),
           GoRoute(
             path: '/settings',
@@ -148,6 +146,13 @@ class _TopBar extends ConsumerWidget {
     final hasErrors = ref.watch(
       errorAlertCenterProvider.select((s) => s.history.isNotEmpty),
     );
+    final engineState = ref.watch(engineControllerProvider).valueOrNull;
+    final chipTone = hasErrors
+        ? CadenceChipTone.error
+        : (engineState?.health == EngineHealth.healthy
+              ? CadenceChipTone.success
+              : CadenceChipTone.neutral);
+    final chipPort = engineState?.port ?? 4096;
 
     return Container(
       height: 56,
@@ -193,11 +198,12 @@ class _TopBar extends ConsumerWidget {
           ),
           const SizedBox(width: 8),
           GestureDetector(
+            onTap: () => context.go('/tasks'),
             onLongPress: () => context.go('/settings'),
             child: CadenceStatusChip(
-              label: isTablet ? l10n.t('engineLocal') : '4096',
+              label: isTablet ? '127.0.0.1:$chipPort' : '$chipPort',
               icon: Icons.circle,
-              tone: hasErrors ? CadenceChipTone.error : CadenceChipTone.neutral,
+              tone: chipTone,
             ),
           ),
           const SizedBox(width: 4),

@@ -1,0 +1,364 @@
+import 'dart:async';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
+import '../core/errors/app_error.dart';
+import '../core/errors/error_alert_center.dart';
+import '../features/projects/projects_controller.dart';
+import '../features/storage/storage_repository.dart';
+import '../platform/background_channel.dart';
+import 'engine_auth.dart';
+import 'engine_server.dart';
+import 'session_journal.dart';
+import 'task_scheduler.dart';
+
+enum EngineHealth { starting, healthy, restarting, offline }
+
+@immutable
+class EngineState {
+  const EngineState({
+    required this.health,
+    required this.port,
+    required this.authToken,
+    this.uptimeSec = 0,
+    this.ignoringBatteryOpt = true,
+    this.queuedTasks = const [],
+    this.schedules = const [],
+    this.incompleteRuns = const [],
+  });
+
+  final EngineHealth health;
+  final int port;
+  final String authToken;
+  final int uptimeSec;
+  final bool ignoringBatteryOpt;
+  final List<QueuedTask> queuedTasks;
+  final List<ScheduledTask> schedules;
+  final List<IncompleteRunSummary> incompleteRuns;
+
+  int get activeTaskCount => queuedTasks
+      .where(
+        (t) =>
+            t.status == QueuedTaskStatus.running ||
+            t.status == QueuedTaskStatus.waitingApproval,
+      )
+      .length;
+
+  EngineState copyWith({
+    EngineHealth? health,
+    int? port,
+    String? authToken,
+    int? uptimeSec,
+    bool? ignoringBatteryOpt,
+    List<QueuedTask>? queuedTasks,
+    List<ScheduledTask>? schedules,
+    List<IncompleteRunSummary>? incompleteRuns,
+  }) {
+    return EngineState(
+      health: health ?? this.health,
+      port: port ?? this.port,
+      authToken: authToken ?? this.authToken,
+      uptimeSec: uptimeSec ?? this.uptimeSec,
+      ignoringBatteryOpt: ignoringBatteryOpt ?? this.ignoringBatteryOpt,
+      queuedTasks: queuedTasks ?? this.queuedTasks,
+      schedules: schedules ?? this.schedules,
+      incompleteRuns: incompleteRuns ?? this.incompleteRuns,
+    );
+  }
+}
+
+final backgroundChannelProvider = Provider<BackgroundChannel>(
+  (ref) => const BackgroundChannel(),
+);
+
+class EngineController extends AsyncNotifier<EngineState> {
+  EngineServer? _server;
+  Timer? _watchdogTimer;
+  StreamSubscription<Map<String, dynamic>>? _eventSub;
+  int _consecutiveFailures = 0;
+
+  @override
+  Future<EngineState> build() async {
+    ref.onDispose(_disposeResources);
+    return _bootEngine();
+  }
+
+  void _disposeResources() {
+    _watchdogTimer?.cancel();
+    _watchdogTimer = null;
+    _eventSub?.cancel();
+    _eventSub = null;
+    _server?.dispose();
+    _server = null;
+  }
+
+  Future<EngineState> _bootEngine() async {
+    final bg = ref.read(backgroundChannelProvider);
+    final auth = EngineAuth.generate();
+    final server = EngineServer(
+      auth: auth,
+      preferredPort: 4096,
+      onStopAll: () async {
+        _syncQueueFromServer();
+      },
+      onScheduleTrigger: (taskId) async {
+        await triggerSchedule(taskId);
+      },
+    );
+
+    final boundPort = await server.start();
+    _server = server;
+    _eventSub = server.events.listen((_) => _syncQueueFromServer());
+
+    final ignoringBattery = await bg.isIgnoringBatteryOptimizations();
+    await bg.startService(
+      port: boundPort,
+      token: auth.token,
+      title: 'DoDroide চলছে',
+      body: 'Embedded engine · 127.0.0.1:$boundPort',
+      activeCount: 0,
+    );
+    await bg.armWatchdog();
+
+    final schedules = await _loadSchedulesSafe();
+    final incomplete = await _scanIncompleteRunsSafe();
+
+    _startWatchdog(boundPort, auth.token);
+    return EngineState(
+      health: EngineHealth.healthy,
+      port: boundPort,
+      authToken: auth.token,
+      ignoringBatteryOpt: ignoringBattery,
+      schedules: schedules,
+      incompleteRuns: incomplete,
+    );
+  }
+
+  void _startWatchdog(int port, String token) {
+    _watchdogTimer?.cancel();
+    _watchdogTimer = Timer.periodic(const Duration(seconds: 30), (_) async {
+      try {
+        final resp = await http
+            .get(
+              Uri.parse('http://127.0.0.1:$port/health'),
+              headers: {'X-DoDroide-Token': token},
+            )
+            .timeout(const Duration(seconds: 4));
+        if (resp.statusCode == 200) {
+          _consecutiveFailures = 0;
+          final current = state.valueOrNull;
+          if (current != null && current.health != EngineHealth.healthy) {
+            state = AsyncData(current.copyWith(health: EngineHealth.healthy));
+          }
+          return;
+        }
+      } catch (_) {}
+
+      _consecutiveFailures++;
+      if (_consecutiveFailures >= 2) {
+        _consecutiveFailures = 0;
+        ref
+            .read(errorAlertCenterProvider.notifier)
+            .report(
+              category: ErrorCategory.engine,
+              severity: ErrorSeverity.warning,
+              title: 'Engine watchdog restarting',
+              message:
+                  'Local server did not respond to health ping. Restarting embedded engine…',
+              code: 'WATCHDOG_RESTART',
+            );
+        await restartEngine();
+      }
+    });
+  }
+
+  void _syncQueueFromServer() {
+    final current = state.valueOrNull;
+    final srv = _server;
+    if (current == null || srv == null) return;
+    state = AsyncData(current.copyWith(queuedTasks: srv.queuedTasks));
+  }
+
+  Future<void> restartEngine() async {
+    final current = state.valueOrNull;
+    if (current != null) {
+      state = AsyncData(current.copyWith(health: EngineHealth.restarting));
+    }
+    _disposeResources();
+    state = AsyncData(await _bootEngine());
+  }
+
+  Future<void> enqueueTask({
+    required String title,
+    required String prompt,
+  }) async {
+    final srv = _server;
+    if (srv == null) return;
+    final task = QueuedTask(
+      id: 'task_${DateTime.now().millisecondsSinceEpoch}',
+      title: title,
+      prompt: prompt,
+      status: QueuedTaskStatus.pending,
+      createdAt: DateTime.now(),
+    );
+    srv.enqueueLocalTask(task);
+    _syncQueueFromServer();
+  }
+
+  Future<void> cancelTask(String taskId) async {
+    _server?.updateTaskStatus(taskId, QueuedTaskStatus.cancelled);
+    _syncQueueFromServer();
+  }
+
+  Future<void> testApprovalNotification() async {
+    final srv = _server;
+    final current = state.valueOrNull;
+    if (srv == null || current == null) return;
+    final approvalId = 'apr_${DateTime.now().millisecondsSinceEpoch}';
+    final pending = srv.createApproval(
+      id: approvalId,
+      title: 'Approval required: Test command',
+      detail: 'Tap Approve or Deny directly from this notification.',
+    );
+
+    final bg = ref.read(backgroundChannelProvider);
+    await bg.showApprovalNotification(
+      approvalId: approvalId,
+      title: pending.title,
+      detail: pending.detail,
+    );
+  }
+
+  Future<void> addSchedule({
+    required String title,
+    required String prompt,
+    required ScheduleKind kind,
+    required String expression,
+    bool wifiOnly = false,
+    bool chargingOnly = false,
+  }) async {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    if (kind == ScheduleKind.cron) {
+      CronExpression.parse(expression);
+    }
+
+    final task = ScheduledTask(
+      id: 'sch_${DateTime.now().millisecondsSinceEpoch}',
+      title: title,
+      prompt: prompt,
+      kind: kind,
+      expression: expression,
+      wifiOnly: wifiOnly,
+      chargingOnly: chargingOnly,
+    );
+    final updated = [task, ...current.schedules];
+    await _saveSchedulesSafe(updated);
+    state = AsyncData(current.copyWith(schedules: updated));
+
+    final next = task.nextRunAfter(DateTime.now());
+    if (next != null) {
+      final delay = next
+          .difference(DateTime.now())
+          .inSeconds
+          .clamp(60, 86400 * 30);
+      await ref
+          .read(backgroundChannelProvider)
+          .scheduleBackgroundTask(
+            taskId: task.id,
+            title: task.title,
+            delaySeconds: delay,
+            wifiOnly: task.wifiOnly,
+            chargingOnly: task.chargingOnly,
+          );
+    }
+  }
+
+  Future<void> deleteSchedule(String id) async {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    final updated = current.schedules.where((s) => s.id != id).toList();
+    await _saveSchedulesSafe(updated);
+    await ref.read(backgroundChannelProvider).cancelBackgroundTask(id);
+    state = AsyncData(current.copyWith(schedules: updated));
+  }
+
+  Future<void> triggerSchedule(String id) async {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    final task = current.schedules.where((s) => s.id == id).firstOrNull;
+    if (task == null) return;
+    await enqueueTask(title: '[Scheduled] ${task.title}', prompt: task.prompt);
+    await ref
+        .read(backgroundChannelProvider)
+        .showNotification(
+          channel: 'dodroide_schedules',
+          title: 'Scheduled run queued',
+          body: task.title,
+        );
+  }
+
+  Future<void> requestBatteryOptimizationExemption() async {
+    final bg = ref.read(backgroundChannelProvider);
+    await bg.requestIgnoreBatteryOptimizations();
+    final ignoring = await bg.isIgnoringBatteryOptimizations();
+    final current = state.valueOrNull;
+    if (current != null) {
+      state = AsyncData(current.copyWith(ignoringBatteryOpt: ignoring));
+    }
+  }
+
+  Future<void> dismissIncompleteRun(String sessionId) async {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    state = AsyncData(
+      current.copyWith(
+        incompleteRuns: current.incompleteRuns
+            .where((r) => r.sessionId != sessionId)
+            .toList(),
+      ),
+    );
+  }
+
+  Future<List<ScheduledTask>> _loadSchedulesSafe() async {
+    try {
+      final storage = await ref.read(storageControllerProvider.future);
+      final backend = ref
+          .read(storageRepositoryProvider)
+          .activeBackendFor(storage);
+      return await const ScheduleStore().load(backend);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> _saveSchedulesSafe(List<ScheduledTask> tasks) async {
+    try {
+      final storage = await ref.read(storageControllerProvider.future);
+      final backend = ref
+          .read(storageRepositoryProvider)
+          .activeBackendFor(storage);
+      await const ScheduleStore().save(backend, tasks);
+    } catch (_) {}
+  }
+
+  Future<List<IncompleteRunSummary>> _scanIncompleteRunsSafe() async {
+    try {
+      final storage = await ref.read(storageControllerProvider.future);
+      final project = ref
+          .read(projectsControllerProvider)
+          .valueOrNull
+          ?.activeProject;
+      if (project == null || project.isExternal) return const [];
+      final backend = ref
+          .read(storageRepositoryProvider)
+          .activeBackendFor(storage);
+      return await SessionJournal(backend).findIncompleteSessions(project.path);
+    } catch (_) {
+      return const [];
+    }
+  }
+}
+
+final engineControllerProvider =
+    AsyncNotifierProvider<EngineController, EngineState>(EngineController.new);
