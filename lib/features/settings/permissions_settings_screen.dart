@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../core/theme/cadence_theme.dart';
 import '../../core/theme/cadence_typography.dart';
 import '../../core/widgets/cadence_widgets.dart';
@@ -49,9 +50,35 @@ class PermissionsSettingsScreen extends ConsumerWidget {
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            Text(
-              'Agent & permissions',
-              style: CadenceTypography.headlineMd.copyWith(color: c.onSurface),
+            Row(
+              children: [
+                if (!embedded) ...[
+                  IconButton(
+                    tooltip: 'Back',
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
+                    onPressed: () {
+                      if (context.canPop()) {
+                        context.pop();
+                      } else {
+                        context.go('/settings');
+                      }
+                    },
+                    icon: Icon(Icons.arrow_back, color: c.onSurface),
+                  ),
+                  const SizedBox(width: 4),
+                ],
+                Expanded(
+                  child: Text(
+                    'Agent & permissions',
+                    style: CadenceTypography.headlineMd.copyWith(
+                      color: c.onSurface,
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 6),
             Text(

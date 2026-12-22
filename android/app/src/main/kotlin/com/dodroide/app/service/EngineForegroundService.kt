@@ -63,7 +63,7 @@ class EngineForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val port = intent?.getIntExtra(EXTRA_PORT, activePort) ?: activePort
         val token = intent?.getStringExtra(EXTRA_TOKEN) ?: activeToken
-        val title = intent?.getStringExtra(EXTRA_TITLE) ?: "DoDroide চলছে"
+        val title = intent?.getStringExtra(EXTRA_TITLE) ?: "DoDroide Running"
         val body = intent?.getStringExtra(EXTRA_BODY) ?: "Embedded engine · 127.0.0.1:$port"
         val activeCount = intent?.getIntExtra(EXTRA_ACTIVE_COUNT, 0) ?: 0
 

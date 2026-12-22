@@ -114,7 +114,7 @@ class EngineController extends AsyncNotifier<EngineState> {
     await bg.startService(
       port: boundPort,
       token: auth.token,
-      title: 'DoDroide চলছে',
+      title: 'DoDroide Running',
       body: 'Embedded engine · 127.0.0.1:$boundPort',
       activeCount: 0,
     );

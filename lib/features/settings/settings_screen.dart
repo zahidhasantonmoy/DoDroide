@@ -8,6 +8,7 @@ import '../../core/widgets/cadence_widgets.dart';
 import '../config/config_editor_screen.dart';
 import '../config/config_repository.dart';
 import '../setup/health_check_screen.dart';
+import 'general_settings_screen.dart';
 import 'models_keys_screen.dart';
 import 'permissions_settings_screen.dart';
 
@@ -78,6 +79,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     context.go('/lock');
                   } else if (id == 'setup') {
                     context.go('/setup');
+                  } else if (id == 'general') {
+                    context.go('/settings/general');
                   } else {
                     setState(() => _section = id);
                   }
@@ -140,22 +143,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             'models' => const ModelsKeysScreen(embedded: true),
             'permissions' => const PermissionsSettingsScreen(embedded: true),
             'health' => const HealthCheckScreen(embedded: true),
-            _ => Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 460),
-                  child: CadenceStateCard(
-                    title: _section,
-                    description:
-                        'Scheduled in upcoming phases of the DoDroide build roadmap.',
-                    badgeLabel: 'Coming next',
-                    badgeTone: CadenceChipTone.primary,
-                    icon: Icons.settings_outlined,
-                  ),
-                ),
-              ),
-            ),
+            'general' => const GeneralSettingsScreen(embedded: true),
+            _ => const GeneralSettingsScreen(embedded: true),
           },
         ),
       ],

@@ -58,11 +58,11 @@ void main() {
     test('merges Default -> App -> Project -> Session with provenance', () {
       final merged = ConfigLayerMerger.merge(
         systemDefault: {
-          'app': {'theme': 'dark', 'language': 'bn'},
+          'app': {'theme': 'dark', 'language': 'en'},
           'editor': {'fontSize': 14},
         },
         appLayer: {
-          'app': {'language': 'en'},
+          'app': {'theme': 'system'},
         },
         projectLayer: {
           'overrides': {
@@ -77,7 +77,7 @@ void main() {
       expect(merged.getPath('app.theme'), 'light');
       expect(merged.layerOf('app.theme'), ConfigLayer.session);
       expect(merged.getPath('app.language'), 'en');
-      expect(merged.layerOf('app.language'), ConfigLayer.app);
+      expect(merged.layerOf('app.language'), ConfigLayer.systemDefault);
       expect(merged.getPath('editor.fontSize'), 16);
       expect(merged.layerOf('editor.fontSize'), ConfigLayer.project);
     });

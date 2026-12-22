@@ -82,95 +82,124 @@ class _SetupWizardScreenState extends ConsumerState<SetupWizardScreen> {
       'Health Summary',
     ];
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('First-Run Setup')),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              'Step ${_step + 1} of $_totalSteps · ${titles[_step]}',
-                              style: CadenceTypography.titleMd.copyWith(
-                                color: c.onSurface,
+    void handleBack() {
+      if (_step > 0) {
+        setState(() {
+          _stepMessage = null;
+          _step--;
+        });
+      } else if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go('/projects');
+      }
+    }
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        handleBack();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          leading: IconButton(
+            tooltip: 'Back',
+            icon: const Icon(Icons.arrow_back),
+            onPressed: handleBack,
+          ),
+          title: const Text('First-Run Setup'),
+        ),
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Step ${_step + 1} of $_totalSteps · ${titles[_step]}',
+                                style: CadenceTypography.titleMd.copyWith(
+                                  color: c.onSurface,
+                                ),
+                                overflow: TextOverflow.ellipsis,
                               ),
-                              overflow: TextOverflow.ellipsis,
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            '${((_step + 1) / _totalSteps * 100).round()}%',
-                            style: CadenceTypography.monoSm.copyWith(
-                              color: c.primary,
+                            const SizedBox(width: 8),
+                            Text(
+                              '${((_step + 1) / _totalSteps * 100).round()}%',
+                              style: CadenceTypography.monoSm.copyWith(
+                                color: c.primary,
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      LinearProgressIndicator(
-                        value: (_step + 1) / _totalSteps,
-                        minHeight: 6,
-                        borderRadius: BorderRadius.circular(4),
-                        backgroundColor: c.surfaceContainerHigh,
-                        color: c.primary,
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.all(16),
-                    children: [
-                      _buildStepBody(context),
-                      if (_stepMessage != null) ...[
-                        const SizedBox(height: 12),
-                        CadenceStatusChip(
-                          label: _stepMessage!,
-                          icon: Icons.info_outline,
-                          tone: CadenceChipTone.warning,
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        LinearProgressIndicator(
+                          value: (_step + 1) / _totalSteps,
+                          minHeight: 6,
+                          borderRadius: BorderRadius.circular(4),
+                          backgroundColor: c.surfaceContainerHigh,
+                          color: c.primary,
                         ),
                       ],
-                    ],
+                    ),
                   ),
-                ),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: c.surfaceContainerLow,
-                    border: Border(top: BorderSide(color: c.outlineVariant)),
+                  Expanded(
+                    child: ListView(
+                      padding: const EdgeInsets.all(16),
+                      children: [
+                        _buildStepBody(context),
+                        if (_stepMessage != null) ...[
+                          const SizedBox(height: 12),
+                          CadenceStatusChip(
+                            label: _stepMessage!,
+                            icon: Icons.info_outline,
+                            tone: CadenceChipTone.warning,
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
-                  child: Row(
-                    children: [
-                      if (_step > 0)
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: c.surfaceContainerLow,
+                      border: Border(top: BorderSide(color: c.outlineVariant)),
+                    ),
+                    child: Row(
+                      children: [
+                        if (_step > 0)
+                          CadenceButton(
+                            label: 'Back',
+                            variant: CadenceButtonVariant.secondary,
+                            onPressed: () => setState(() {
+                              _stepMessage = null;
+                              _step--;
+                            }),
+                          ),
+                        const Spacer(),
                         CadenceButton(
-                          label: 'Back',
-                          variant: CadenceButtonVariant.secondary,
-                          onPressed: () => setState(() {
-                            _stepMessage = null;
-                            _step--;
-                          }),
+                          label: _step == _totalSteps - 1
+                              ? 'Finish'
+                              : 'Continue',
+                          icon: _step == _totalSteps - 1
+                              ? Icons.check
+                              : Icons.arrow_forward,
+                          onPressed: _onContinue,
                         ),
-                      const Spacer(),
-                      CadenceButton(
-                        label: _step == _totalSteps - 1 ? 'Finish' : 'Continue',
-                        icon: _step == _totalSteps - 1
-                            ? Icons.check
-                            : Icons.arrow_forward,
-                        onPressed: _onContinue,
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

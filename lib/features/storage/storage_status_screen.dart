@@ -37,11 +37,19 @@ class StorageStatusScreen extends ConsumerWidget {
             Row(
               children: [
                 IconButton(
+                  tooltip: 'Back',
                   constraints: const BoxConstraints(
                     minWidth: 48,
                     minHeight: 48,
                   ),
-                  onPressed: () => context.go('/projects'),
+                  onPressed: () {
+                    if (context.canPop()) {
+                      context.pop();
+                    } else {
+                      final isTablet = MediaQuery.sizeOf(context).width >= 600;
+                      context.go(isTablet ? '/projects' : '/more');
+                    }
+                  },
                   icon: Icon(Icons.arrow_back, color: c.onSurface),
                 ),
                 const SizedBox(width: 4),

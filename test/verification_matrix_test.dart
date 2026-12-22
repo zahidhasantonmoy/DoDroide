@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:dodroide/app.dart';
 import 'package:dodroide/core/i18n/app_localizations.dart';
+import 'package:dodroide/core/router/app_router.dart';
 import 'package:dodroide/core/theme/cadence_theme.dart';
 import 'package:dodroide/engine/engine_auth.dart';
 import 'package:dodroide/engine/engine_controller.dart';
@@ -40,51 +41,94 @@ class _FakeEngineController extends EngineController {
 }
 
 void main() {
-  group('Viewport x Theme x Locale Matrix', () {
+  group('English-Only Locale & Back Navigation', () {
+    test('AppLocalizations enforces English-only', () {
+      expect(AppLocalizations.supportedLocales, const [Locale('en')]);
+      expect(AppLocalizations.delegate.isSupported(const Locale('en')), isTrue);
+      expect(
+        AppLocalizations.delegate.isSupported(const Locale('bn')),
+        isFalse,
+      );
+    });
+
+    test('AdaptiveShell resolves logical parent routes for phone & tablet', () {
+      expect(
+        AdaptiveShell.resolveParentRoute('/settings/models', isTablet: false),
+        '/settings',
+      );
+      expect(
+        AdaptiveShell.resolveParentRoute('/settings/general', isTablet: false),
+        '/settings',
+      );
+      expect(
+        AdaptiveShell.resolveParentRoute('/settings', isTablet: false),
+        '/more',
+      );
+      expect(
+        AdaptiveShell.resolveParentRoute('/browser', isTablet: false),
+        '/more',
+      );
+      expect(
+        AdaptiveShell.resolveParentRoute('/more', isTablet: false),
+        '/projects',
+      );
+      expect(
+        AdaptiveShell.resolveParentRoute('/diff', isTablet: false),
+        '/workspace',
+      );
+      expect(
+        AdaptiveShell.resolveParentRoute('/settings', isTablet: true),
+        '/projects',
+      );
+      expect(
+        AdaptiveShell.resolveParentRoute('/projects', isTablet: false),
+        isNull,
+      );
+    });
+  });
+
+  group('Viewport x Theme Matrix (English-only)', () {
     for (final viewport in [
       (name: 'Phone', size: const Size(375, 812), expectBottomNav: true),
       (name: 'Tablet', size: const Size(1280, 800), expectBottomNav: false),
     ]) {
       for (final themeMode in [ThemeMode.dark, ThemeMode.light]) {
-        for (final locale in [const Locale('bn'), const Locale('en')]) {
-          testWidgets(
-            '${viewport.name} (${viewport.size.width.toInt()}x${viewport.size.height.toInt()}) '
-            '· ${themeMode.name} · ${locale.languageCode}',
-            (tester) async {
-              tester.view.physicalSize = viewport.size;
-              tester.view.devicePixelRatio = 1.0;
-              addTearDown(tester.view.reset);
+        testWidgets(
+          '${viewport.name} (${viewport.size.width.toInt()}x${viewport.size.height.toInt()}) '
+          '· ${themeMode.name} · en',
+          (tester) async {
+            tester.view.physicalSize = viewport.size;
+            tester.view.devicePixelRatio = 1.0;
+            addTearDown(tester.view.reset);
 
-              await tester.pumpWidget(
-                ProviderScope(
-                  overrides: [
-                    storageControllerProvider.overrideWith(
-                      _FakeStorageController.new,
-                    ),
-                    projectsControllerProvider.overrideWith(
-                      _FakeProjectsController.new,
-                    ),
-                    engineControllerProvider.overrideWith(
-                      _FakeEngineController.new,
-                    ),
-                    themeModeProvider.overrideWith((ref) => themeMode),
-                    localeProvider.overrideWith((ref) => locale),
-                  ],
-                  child: const DoDroideApp(),
-                ),
-              );
-              await tester.pump();
-              await tester.pumpAndSettle();
+            await tester.pumpWidget(
+              ProviderScope(
+                overrides: [
+                  storageControllerProvider.overrideWith(
+                    _FakeStorageController.new,
+                  ),
+                  projectsControllerProvider.overrideWith(
+                    _FakeProjectsController.new,
+                  ),
+                  engineControllerProvider.overrideWith(
+                    _FakeEngineController.new,
+                  ),
+                  themeModeProvider.overrideWith((ref) => themeMode),
+                ],
+                child: const DoDroideApp(),
+              ),
+            );
+            await tester.pump();
+            await tester.pumpAndSettle();
 
-              expect(tester.takeException(), isNull);
-              if (viewport.expectBottomNav) {
-                expect(find.byType(NavigationBar), findsOneWidget);
-              } else {
-                expect(find.byType(NavigationBar), findsNothing);
-              }
-            },
-          );
-        }
+            expect(tester.takeException(), isNull);
+            if (viewport.expectBottomNav) {
+              expect(find.byType(NavigationBar), findsOneWidget);
+            } else {
+              expect(find.byType(NavigationBar), findsNothing);
+            }
+          },
+        );
       }
     }
   });
@@ -102,7 +146,7 @@ void main() {
     });
 
     test(
-      'EngineServer rejects unauthenticated /health and accepts Bearer token',
+      'EngineServer rejects unauthenticated /health and accepts token header',
       () async {
         final auth = EngineAuth.generate();
         final server = EngineServer(auth: auth, preferredPort: 0);

@@ -47,11 +47,33 @@ class HealthCheckScreen extends ConsumerWidget {
           padding: const EdgeInsets.all(16),
           children: [
             if (!embedded) ...[
-              Text(
-                'Permission Health Check',
-                style: CadenceTypography.headlineMd.copyWith(
-                  color: c.onSurface,
-                ),
+              Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Back',
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
+                    onPressed: () {
+                      if (context.canPop()) {
+                        context.pop();
+                      } else {
+                        context.go('/settings');
+                      }
+                    },
+                    icon: Icon(Icons.arrow_back, color: c.onSurface),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      'Permission Health Check',
+                      style: CadenceTypography.headlineMd.copyWith(
+                        color: c.onSurface,
+                      ),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 12),
             ],
@@ -168,11 +190,7 @@ class HealthCheckScreen extends ConsumerWidget {
       },
     );
 
-    if (embedded) return body;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Permission Health Check')),
-      body: body,
-    );
+    return Material(type: MaterialType.transparency, child: body);
   }
 }
 

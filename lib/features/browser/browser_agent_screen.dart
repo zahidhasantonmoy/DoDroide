@@ -104,6 +104,40 @@ class _BrowserAgentScreenState extends ConsumerState<BrowserAgentScreen> {
             children: [
               Row(
                 children: [
+                  IconButton(
+                    tooltip: 'Back',
+                    constraints: const BoxConstraints(
+                      minWidth: 40,
+                      minHeight: 40,
+                    ),
+                    onPressed: _webCtrl == null
+                        ? null
+                        : () async {
+                            if (await _webCtrl!.canGoBack()) {
+                              await _webCtrl!.goBack();
+                            }
+                          },
+                    icon: Icon(
+                      Icons.arrow_back,
+                      size: 18,
+                      color: c.onSurfaceVariant,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Reload',
+                    constraints: const BoxConstraints(
+                      minWidth: 40,
+                      minHeight: 40,
+                    ),
+                    onPressed: _webCtrl == null
+                        ? null
+                        : () => _webCtrl!.reload(),
+                    icon: Icon(
+                      Icons.refresh,
+                      size: 18,
+                      color: c.onSurfaceVariant,
+                    ),
+                  ),
                   Expanded(
                     child: TextField(
                       controller: _urlCtrl,

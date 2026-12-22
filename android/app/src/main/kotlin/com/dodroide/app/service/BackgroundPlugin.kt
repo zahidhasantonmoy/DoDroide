@@ -22,7 +22,7 @@ class BackgroundPlugin(private val activity: Activity) : MethodChannel.MethodCal
             "startService" -> {
                 val port = call.argument<Int>("port") ?: 4096
                 val token = call.argument<String>("token") ?: ""
-                val title = call.argument<String>("title") ?: "DoDroide চলছে"
+                val title = call.argument<String>("title") ?: "DoDroide Running"
                 val body = call.argument<String>("body") ?: "Engine ready · 127.0.0.1:$port"
                 val activeCount = call.argument<Int>("activeCount") ?: 0
                 val intent = Intent(activity, EngineForegroundService::class.java).apply {

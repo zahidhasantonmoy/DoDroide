@@ -106,10 +106,8 @@ class ConfigValidator {
         );
       }
       final lang = app['language'];
-      if (lang != null && !['bn', 'en'].contains(lang)) {
-        out.add(
-          _errorAtKey(rawJson, 'language', 'language must be "bn" or "en".'),
-        );
+      if (lang != null && lang != 'en') {
+        out.add(_errorAtKey(rawJson, 'language', 'language must be "en".'));
       }
     }
 

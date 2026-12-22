@@ -1,0 +1,198 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../../core/performance/low_ram_profile.dart';
+import '../../core/theme/cadence_theme.dart';
+import '../../core/theme/cadence_typography.dart';
+import '../../core/widgets/cadence_widgets.dart';
+import '../setup/app_lock_controller.dart';
+
+class GeneralSettingsScreen extends ConsumerWidget {
+  const GeneralSettingsScreen({super.key, this.embedded = false});
+
+  final bool embedded;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.cadence;
+    final themeMode = ref.watch(themeModeProvider);
+    final profile = ref.watch(deviceProfileProvider);
+    final lockState = ref.watch(appLockControllerProvider);
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        if (!embedded) ...[
+          Row(
+            children: [
+              IconButton(
+                tooltip: 'Back',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                onPressed: () {
+                  if (context.canPop()) {
+                    context.pop();
+                  } else {
+                    context.go('/settings');
+                  }
+                },
+                icon: Icon(Icons.arrow_back, color: c.onSurface),
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  'General & appearance',
+                  style: CadenceTypography.headlineMd.copyWith(
+                    color: c.onSurface,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+        ],
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: c.surfaceContainer,
+            borderRadius: BorderRadius.circular(CadenceSpacing.radiusMd),
+            border: Border.all(color: c.outlineVariant),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Theme',
+                style: CadenceTypography.titleMd.copyWith(color: c.onSurface),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final (mode, label) in [
+                    (ThemeMode.dark, 'Dark'),
+                    (ThemeMode.light, 'Light'),
+                    (ThemeMode.system, 'System'),
+                  ])
+                    ChoiceChip(
+                      label: Text(label),
+                      selected: themeMode == mode,
+                      onSelected: (_) =>
+                          ref.read(themeModeProvider.notifier).state = mode,
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: c.surfaceContainer,
+            borderRadius: BorderRadius.circular(CadenceSpacing.radiusMd),
+            border: Border.all(color: c.outlineVariant),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'App Lock',
+                      style: CadenceTypography.titleMd.copyWith(
+                        color: c.onSurface,
+                      ),
+                    ),
+                  ),
+                  CadenceStatusChip(
+                    label: lockState.enabled ? 'Enabled' : 'Disabled',
+                    tone: lockState.enabled
+                        ? CadenceChipTone.success
+                        : CadenceChipTone.neutral,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Protect workspace and API keys with a salted PIN and biometric unlock.',
+                style: CadenceTypography.bodySm.copyWith(
+                  color: c.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (lockState.hasPin)
+                    CadenceButton(
+                      label: lockState.enabled ? 'Disable lock' : 'Enable lock',
+                      variant: CadenceButtonVariant.secondary,
+                      onPressed: () => ref
+                          .read(appLockControllerProvider.notifier)
+                          .setEnabled(!lockState.enabled),
+                    ),
+                  CadenceButton(
+                    label: lockState.hasPin
+                        ? 'Test App Lock'
+                        : 'Set up in Wizard',
+                    icon: Icons.lock_outline,
+                    onPressed: () =>
+                        context.go(lockState.hasPin ? '/lock' : '/setup'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: c.surfaceContainer,
+            borderRadius: BorderRadius.circular(CadenceSpacing.radiusMd),
+            border: Border.all(color: c.outlineVariant),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Device Performance Profile',
+                style: CadenceTypography.titleMd.copyWith(color: c.onSurface),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  CadenceStatusChip(
+                    label: profile.isLowRam
+                        ? 'Low-RAM Mode'
+                        : 'Standard Profile',
+                    tone: profile.isLowRam
+                        ? CadenceChipTone.warning
+                        : CadenceChipTone.success,
+                  ),
+                  CadenceStatusChip(
+                    label: 'RAM: ${profile.totalRamMb} MB',
+                    tone: CadenceChipTone.neutral,
+                  ),
+                  CadenceStatusChip(
+                    label: 'Max tabs: ${profile.maxEditorTabs}',
+                    tone: CadenceChipTone.neutral,
+                  ),
+                  CadenceStatusChip(
+                    label: 'Max subagents: ${profile.maxSubagents}',
+                    tone: CadenceChipTone.neutral,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}

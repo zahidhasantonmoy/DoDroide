@@ -5,6 +5,7 @@ import 'core/i18n/app_localizations.dart';
 import 'core/performance/low_ram_profile.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/cadence_theme.dart';
+import 'features/setup/app_lock_controller.dart';
 
 class DoDroideApp extends ConsumerStatefulWidget {
   const DoDroideApp({super.key});
@@ -13,13 +14,36 @@ class DoDroideApp extends ConsumerStatefulWidget {
   ConsumerState<DoDroideApp> createState() => _DoDroideAppState();
 }
 
-class _DoDroideAppState extends ConsumerState<DoDroideApp> {
+class _DoDroideAppState extends ConsumerState<DoDroideApp>
+    with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     Future.microtask(() {
       ref.read(deviceProfileProvider.notifier).initialize();
     });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      final lockState = ref.read(appLockControllerProvider);
+      if (lockState.enabled && lockState.hasPin) {
+        ref.read(appLockControllerProvider.notifier).lock();
+      }
+    } else if (state == AppLifecycleState.resumed) {
+      final lockState = ref.read(appLockControllerProvider);
+      if (lockState.enabled && lockState.isLocked) {
+        ref.read(routerProvider).go('/lock');
+      }
+    }
   }
 
   @override

@@ -12,7 +12,6 @@ class MoreScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.cadence;
     final l10n = AppLocalizations.of(context);
-    final locale = ref.watch(localeProvider);
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -33,25 +32,24 @@ class MoreScreen extends ConsumerWidget {
           onTap: () => context.go('/tasks'),
         ),
         _MoreTile(
+          icon: Icons.storage_outlined,
+          label: l10n.t('storageTitle'),
+          onTap: () => context.go('/storage'),
+        ),
+        _MoreTile(
+          icon: Icons.health_and_safety_outlined,
+          label: 'Permission Health Check',
+          onTap: () => context.go('/settings/health'),
+        ),
+        _MoreTile(
+          icon: Icons.rocket_launch_outlined,
+          label: 'Setup Wizard',
+          onTap: () => context.go('/setup'),
+        ),
+        _MoreTile(
           icon: Icons.settings_outlined,
           label: l10n.t('navSettings'),
           onTap: () => context.go('/settings'),
-        ),
-        const SizedBox(height: 12),
-        const Divider(),
-        const SizedBox(height: 12),
-        _MoreTile(
-          icon: Icons.translate,
-          label: locale.languageCode == 'bn'
-              ? 'ভাষা: বাংলা (Switch to English)'
-              : 'Language: English (বাংলায় যান)',
-          onTap: () {
-            ref
-                .read(localeProvider.notifier)
-                .state = locale.languageCode == 'bn'
-                ? const Locale('en')
-                : const Locale('bn');
-          },
         ),
       ],
     );

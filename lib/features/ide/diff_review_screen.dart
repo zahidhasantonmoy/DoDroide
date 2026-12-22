@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../core/theme/cadence_theme.dart';
 import '../../core/theme/cadence_typography.dart';
 import '../../core/widgets/cadence_widgets.dart';
@@ -57,11 +58,31 @@ class _DiffReviewScreenState extends ConsumerState<DiffReviewScreen> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  Text(
-                    'Code review (${state.pendingDiffs.length})',
-                    style: CadenceTypography.titleLg.copyWith(
-                      color: c.onSurface,
-                    ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: 'Back',
+                        constraints: const BoxConstraints(
+                          minWidth: 44,
+                          minHeight: 44,
+                        ),
+                        onPressed: () {
+                          if (context.canPop()) {
+                            context.pop();
+                          } else {
+                            context.go('/workspace');
+                          }
+                        },
+                        icon: Icon(Icons.arrow_back, color: c.onSurface),
+                      ),
+                      Text(
+                        'Code review (${state.pendingDiffs.length})',
+                        style: CadenceTypography.titleLg.copyWith(
+                          color: c.onSurface,
+                        ),
+                      ),
+                    ],
                   ),
                   Row(
                     mainAxisSize: MainAxisSize.min,

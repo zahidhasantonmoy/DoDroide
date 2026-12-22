@@ -10,6 +10,7 @@ import '../../features/ide/diff_review_screen.dart';
 import '../../features/ide/ide_workspace_screen.dart';
 import '../../features/more/more_screen.dart';
 import '../../features/projects/projects_home_screen.dart';
+import '../../features/settings/general_settings_screen.dart';
 import '../../features/settings/models_keys_screen.dart';
 import '../../features/settings/permissions_settings_screen.dart';
 import '../../features/settings/settings_screen.dart';
@@ -96,6 +97,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => const HealthCheckScreen(),
           ),
           GoRoute(
+            path: '/settings/general',
+            builder: (context, state) => const GeneralSettingsScreen(),
+          ),
+          GoRoute(
             path: '/more',
             builder: (context, state) => const MoreScreen(),
           ),
@@ -105,7 +110,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   );
 });
 
-class AdaptiveShell extends ConsumerWidget {
+class AdaptiveShell extends ConsumerStatefulWidget {
   const AdaptiveShell({super.key, required this.location, required this.child});
 
   final String location;
@@ -113,50 +118,114 @@ class AdaptiveShell extends ConsumerWidget {
 
   static const double tabletBreakpoint = 600;
 
+  /// Resolves the logical parent route for Android system Back when no pushed
+  /// route exists on the GoRouter stack. Returns `null` at the root `/projects`.
+  static String? resolveParentRoute(String location, {required bool isTablet}) {
+    if (location == '/projects') return null;
+    if (location.startsWith('/settings/')) return '/settings';
+    if (location == '/diff') return '/workspace';
+    if (!isTablet &&
+        (location == '/settings' ||
+            location == '/browser' ||
+            location == '/tasks' ||
+            location == '/storage')) {
+      return '/more';
+    }
+    return '/projects';
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final isTablet = MediaQuery.sizeOf(context).width >= tabletBreakpoint;
+  ConsumerState<AdaptiveShell> createState() => _AdaptiveShellState();
+}
+
+class _AdaptiveShellState extends ConsumerState<AdaptiveShell> {
+  DateTime? _lastBackPress;
+
+  void _handleSystemBack(bool isTablet) {
+    final router = GoRouter.of(context);
+    if (router.canPop()) {
+      router.pop();
+      return;
+    }
+
+    final parent = AdaptiveShell.resolveParentRoute(
+      widget.location,
+      isTablet: isTablet,
+    );
+    if (parent != null) {
+      context.go(parent);
+      return;
+    }
+
+    final now = DateTime.now();
+    if (_lastBackPress != null &&
+        now.difference(_lastBackPress!) < const Duration(seconds: 2)) {
+      SystemNavigator.pop();
+      return;
+    }
+    _lastBackPress = now;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.hideCurrentSnackBar();
+    messenger?.showSnackBar(
+      const SnackBar(
+        content: Text('Press back again to exit DoDroide'),
+        duration: Duration(seconds: 2),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isTablet =
+        MediaQuery.sizeOf(context).width >= AdaptiveShell.tabletBreakpoint;
     final activeError = ref.watch(
       errorAlertCenterProvider.select((s) => s.activeAlert),
     );
 
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.keyK, control: true): () =>
-            CommandPaletteDialog.show(context),
-        const SingleActivator(LogicalKeyboardKey.keyK, meta: true): () =>
-            CommandPaletteDialog.show(context),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        _handleSystemBack(isTablet);
       },
-      child: Focus(
-        autofocus: true,
-        child: Scaffold(
-          body: SafeArea(
-            child: Column(
-              children: [
-                _TopBar(isTablet: isTablet),
-                if (activeError != null)
-                  ErrorAlertBanner(
-                    error: activeError,
-                    onDismiss: () => ref
-                        .read(errorAlertCenterProvider.notifier)
-                        .dismissActive(),
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.keyK, control: true): () =>
+              CommandPaletteDialog.show(context),
+          const SingleActivator(LogicalKeyboardKey.keyK, meta: true): () =>
+              CommandPaletteDialog.show(context),
+        },
+        child: Focus(
+          autofocus: true,
+          child: Scaffold(
+            body: SafeArea(
+              child: Column(
+                children: [
+                  _TopBar(isTablet: isTablet),
+                  if (activeError != null)
+                    ErrorAlertBanner(
+                      error: activeError,
+                      onDismiss: () => ref
+                          .read(errorAlertCenterProvider.notifier)
+                          .dismissActive(),
+                    ),
+                  Expanded(
+                    child: isTablet
+                        ? Row(
+                            children: [
+                              _TabletRail(location: widget.location),
+                              Expanded(child: widget.child),
+                            ],
+                          )
+                        : widget.child,
                   ),
-                Expanded(
-                  child: isTablet
-                      ? Row(
-                          children: [
-                            _TabletRail(location: location),
-                            Expanded(child: child),
-                          ],
-                        )
-                      : child,
-                ),
-              ],
+                ],
+              ),
             ),
+            bottomNavigationBar: isTablet
+                ? null
+                : _PhoneBottomNav(location: widget.location),
           ),
-          bottomNavigationBar: isTablet
-              ? null
-              : _PhoneBottomNav(location: location),
         ),
       ),
     );
@@ -304,7 +373,11 @@ class _TabletRail extends StatelessWidget {
                 child: _RailItem(
                   icon: icon,
                   label: label,
-                  selected: location == route,
+                  selected:
+                      location == route ||
+                      (route == '/settings' &&
+                          location.startsWith('/settings/')) ||
+                      (route == '/workspace' && location == '/diff'),
                   onTap: () => context.go(route),
                 ),
               ),
@@ -378,12 +451,20 @@ class _PhoneBottomNav extends StatelessWidget {
 
   final String location;
 
+  int _selectedIndexFor(String path) {
+    if (path == '/projects') return 0;
+    if (path == '/chat') return 1;
+    if (path == '/workspace' || path == '/diff') return 2;
+    if (path == '/terminal') return 3;
+    return 4; // /more, /settings*, /browser, /tasks, /storage
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.cadence;
     final l10n = AppLocalizations.of(context);
     const routes = ['/projects', '/chat', '/workspace', '/terminal', '/more'];
-    final currentIndex = routes.indexOf(location).clamp(0, routes.length - 1);
+    final currentIndex = _selectedIndexFor(location);
 
     return Container(
       decoration: BoxDecoration(

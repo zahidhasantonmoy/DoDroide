@@ -331,8 +331,8 @@ class ConfigController extends AsyncNotifier<ConfigBundleState> {
     }
 
     final lang = bundle.mergedAppConfig.getPath('app.language');
-    if (lang == 'bn' || lang == 'en') {
-      ref.read(localeProvider.notifier).state = Locale(lang as String);
+    if (lang == 'en') {
+      ref.read(localeProvider.notifier).state = const Locale('en');
     }
   }
 

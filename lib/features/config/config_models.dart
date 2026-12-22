@@ -51,7 +51,7 @@ class ConfigDefaults {
     'configVersion': 1,
     'app': {
       'theme': 'dark',
-      'language': 'bn',
+      'language': 'en',
       'fontScale': 1.0,
       'appLock': {'enabled': false, 'method': 'biometric'},
     },

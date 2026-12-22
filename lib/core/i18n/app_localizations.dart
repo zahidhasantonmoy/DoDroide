@@ -10,11 +10,11 @@ class AppLocalizations {
   final Locale locale;
   final Map<String, String> _strings;
 
-  static const supportedLocales = [Locale('bn'), Locale('en')];
+  static const supportedLocales = [Locale('en')];
 
   static AppLocalizations of(BuildContext context) {
     return Localizations.of<AppLocalizations>(context, AppLocalizations) ??
-        AppLocalizations(const Locale('bn'), _fallbackEn);
+        AppLocalizations(const Locale('en'), _fallbackEn);
   }
 
   String t(String key) => _strings[key] ?? _fallbackEn[key] ?? key;
@@ -70,16 +70,16 @@ class _AppLocalizationsDelegate
   static final Map<String, AppLocalizations> _cache = {};
 
   @override
-  bool isSupported(Locale locale) => ['bn', 'en'].contains(locale.languageCode);
+  bool isSupported(Locale locale) => locale.languageCode == 'en';
 
   @override
   Future<AppLocalizations> load(Locale locale) {
-    final code = isSupported(locale) ? locale.languageCode : 'en';
+    const code = 'en';
     final cached = _cache[code];
     if (cached != null) {
       return SynchronousFuture<AppLocalizations>(cached);
     }
-    return _loadAsync(locale, code);
+    return _loadAsync(const Locale('en'), code);
   }
 
   Future<AppLocalizations> _loadAsync(Locale locale, String code) async {
@@ -101,4 +101,4 @@ class _AppLocalizationsDelegate
   bool shouldReload(_AppLocalizationsDelegate old) => false;
 }
 
-final localeProvider = StateProvider<Locale>((ref) => const Locale('bn'));
+final localeProvider = StateProvider<Locale>((ref) => const Locale('en'));

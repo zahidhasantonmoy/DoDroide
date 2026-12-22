@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../core/i18n/app_localizations.dart';
 import '../../core/security/secure_key_store.dart';
 import '../../core/theme/cadence_theme.dart';
@@ -216,6 +217,24 @@ class _ConfigEditorScreenState extends ConsumerState<ConfigEditorScreen> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      if (!widget.embedded) ...[
+                        IconButton(
+                          tooltip: 'Back',
+                          constraints: const BoxConstraints(
+                            minWidth: 44,
+                            minHeight: 44,
+                          ),
+                          onPressed: () {
+                            if (context.canPop()) {
+                              context.pop();
+                            } else {
+                              context.go('/settings');
+                            }
+                          },
+                          icon: Icon(Icons.arrow_back, color: c.onSurface),
+                        ),
+                        const SizedBox(width: 4),
+                      ],
                       Flexible(
                         child: Text(
                           l10n.t('configEditorTitle'),

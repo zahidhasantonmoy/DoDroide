@@ -114,125 +114,156 @@ class _AppLockScreenState extends ConsumerState<AppLockScreen> {
     final lockoutSec = lockState.remainingLockoutSeconds(DateTime.now());
     final isLockedOut = lockoutSec > 0;
 
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 340),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 56,
-                    height: 56,
-                    decoration: BoxDecoration(
-                      color: c.primaryContainer,
-                      borderRadius: BorderRadius.circular(
-                        CadenceSpacing.radiusMd,
+    final canLeave = !lockState.enabled || !lockState.isLocked;
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop || !canLeave) return;
+        if (context.canPop()) {
+          context.pop();
+        } else {
+          context.go('/settings');
+        }
+      },
+      child: Scaffold(
+        appBar: canLeave
+            ? AppBar(
+                leading: IconButton(
+                  tooltip: 'Back',
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: () {
+                    if (context.canPop()) {
+                      context.pop();
+                    } else {
+                      context.go('/settings');
+                    }
+                  },
+                ),
+                title: const Text('App Lock'),
+              )
+            : null,
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 340),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 56,
+                      height: 56,
+                      decoration: BoxDecoration(
+                        color: c.primaryContainer,
+                        borderRadius: BorderRadius.circular(
+                          CadenceSpacing.radiusMd,
+                        ),
+                        border: Border.all(color: c.primary),
                       ),
-                      border: Border.all(color: c.primary),
+                      child: Icon(
+                        Icons.lock_outline,
+                        size: 28,
+                        color: c.onPrimaryContainer,
+                      ),
                     ),
-                    child: Icon(
-                      Icons.lock_outline,
-                      size: 28,
-                      color: c.onPrimaryContainer,
+                    const SizedBox(height: 16),
+                    Text(
+                      'App Lock',
+                      style: CadenceTypography.headlineMd.copyWith(
+                        color: c.onSurface,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'App Lock',
-                    style: CadenceTypography.headlineMd.copyWith(
-                      color: c.onSurface,
+                    const SizedBox(height: 6),
+                    Text(
+                      'Enter your 4-digit PIN to unlock DoDroide',
+                      textAlign: TextAlign.center,
+                      style: CadenceTypography.bodyMd.copyWith(
+                        color: c.onSurfaceVariant,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Enter your 4-digit PIN to unlock DoDroide',
-                    textAlign: TextAlign.center,
-                    style: CadenceTypography.bodyMd.copyWith(
-                      color: c.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      for (var i = 0; i < _pinLength; i++)
-                        Container(
-                          margin: const EdgeInsets.symmetric(horizontal: 8),
-                          width: 14,
-                          height: 14,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: i < _entered.length
-                                ? c.primary
-                                : Colors.transparent,
-                            border: Border.all(
+                    const SizedBox(height: 20),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        for (var i = 0; i < _pinLength; i++)
+                          Container(
+                            margin: const EdgeInsets.symmetric(horizontal: 8),
+                            width: 14,
+                            height: 14,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
                               color: i < _entered.length
                                   ? c.primary
-                                  : c.outlineVariant,
-                              width: 2,
+                                  : Colors.transparent,
+                              border: Border.all(
+                                color: i < _entered.length
+                                    ? c.primary
+                                    : c.outlineVariant,
+                                width: 2,
+                              ),
                             ),
                           ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  if (isLockedOut)
-                    CadenceStatusChip(
-                      label: 'Locked out (${lockoutSec}s)',
-                      icon: Icons.timer_outlined,
-                      tone: CadenceChipTone.error,
-                    )
-                  else if (_errorText != null)
-                    Text(
-                      _errorText!,
-                      textAlign: TextAlign.center,
-                      style: CadenceTypography.bodySm.copyWith(color: c.error),
+                      ],
                     ),
-                  const SizedBox(height: 20),
-                  GridView.count(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    crossAxisCount: 3,
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
-                    childAspectRatio: 1.4,
-                    children: [
-                      for (final d in [
-                        '1',
-                        '2',
-                        '3',
-                        '4',
-                        '5',
-                        '6',
-                        '7',
-                        '8',
-                        '9',
-                      ])
-                        _PinKey(
-                          label: d,
-                          onTap: isLockedOut ? null : () => _onDigit(d),
+                    const SizedBox(height: 16),
+                    if (isLockedOut)
+                      CadenceStatusChip(
+                        label: 'Locked out (${lockoutSec}s)',
+                        icon: Icons.timer_outlined,
+                        tone: CadenceChipTone.error,
+                      )
+                    else if (_errorText != null)
+                      Text(
+                        _errorText!,
+                        textAlign: TextAlign.center,
+                        style: CadenceTypography.bodySm.copyWith(
+                          color: c.error,
                         ),
-                      _PinKey(
-                        icon: Icons.fingerprint,
-                        tooltip: 'Biometric unlock',
-                        onTap: isLockedOut ? null : _onBiometric,
                       ),
-                      _PinKey(
-                        label: '0',
-                        onTap: isLockedOut ? null : () => _onDigit('0'),
-                      ),
-                      _PinKey(
-                        icon: Icons.backspace_outlined,
-                        tooltip: 'Backspace',
-                        onTap: _entered.isEmpty ? null : _onBackspace,
-                      ),
-                    ],
-                  ),
-                ],
+                    const SizedBox(height: 20),
+                    GridView.count(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      crossAxisCount: 3,
+                      mainAxisSpacing: 10,
+                      crossAxisSpacing: 10,
+                      childAspectRatio: 1.4,
+                      children: [
+                        for (final d in [
+                          '1',
+                          '2',
+                          '3',
+                          '4',
+                          '5',
+                          '6',
+                          '7',
+                          '8',
+                          '9',
+                        ])
+                          _PinKey(
+                            label: d,
+                            onTap: isLockedOut ? null : () => _onDigit(d),
+                          ),
+                        _PinKey(
+                          icon: Icons.fingerprint,
+                          tooltip: 'Biometric unlock',
+                          onTap: isLockedOut ? null : _onBiometric,
+                        ),
+                        _PinKey(
+                          label: '0',
+                          onTap: isLockedOut ? null : () => _onDigit('0'),
+                        ),
+                        _PinKey(
+                          icon: Icons.backspace_outlined,
+                          tooltip: 'Backspace',
+                          onTap: _entered.isEmpty ? null : _onBackspace,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
