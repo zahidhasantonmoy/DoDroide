@@ -1,0 +1,374 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../../features/common/phase_placeholder_screen.dart';
+import '../../features/more/more_screen.dart';
+import '../../features/projects/projects_placeholder_screen.dart';
+import '../errors/error_alert_center.dart';
+import '../i18n/app_localizations.dart';
+import '../performance/low_ram_profile.dart';
+import '../theme/cadence_theme.dart';
+import '../theme/cadence_typography.dart';
+import '../widgets/cadence_widgets.dart';
+
+final routerProvider = Provider<GoRouter>((ref) {
+  return GoRouter(
+    initialLocation: '/projects',
+    routes: [
+      ShellRoute(
+        builder: (context, state, child) =>
+            AdaptiveShell(location: state.uri.path, child: child),
+        routes: [
+          GoRoute(
+            path: '/projects',
+            builder: (context, state) => const ProjectsPlaceholderScreen(),
+          ),
+          GoRoute(
+            path: '/workspace',
+            builder: (context, state) => const PhasePlaceholderScreen(
+              titleKey: 'navWorkspace',
+              phaseLabel: 'Phase 5 · IDE Workspace',
+              icon: Icons.code,
+            ),
+          ),
+          GoRoute(
+            path: '/chat',
+            builder: (context, state) => const PhasePlaceholderScreen(
+              titleKey: 'navChat',
+              phaseLabel: 'Phase 4 · Agent Chat',
+              icon: Icons.smart_toy_outlined,
+            ),
+          ),
+          GoRoute(
+            path: '/terminal',
+            builder: (context, state) => const PhasePlaceholderScreen(
+              titleKey: 'navTerminal',
+              phaseLabel: 'Phase 6 · Full Terminal (PTY)',
+              icon: Icons.terminal,
+            ),
+          ),
+          GoRoute(
+            path: '/browser',
+            builder: (context, state) => const PhasePlaceholderScreen(
+              titleKey: 'navBrowser',
+              phaseLabel: 'Phase 7 · Browser Subagent',
+              icon: Icons.public,
+            ),
+          ),
+          GoRoute(
+            path: '/tasks',
+            builder: (context, state) => const PhasePlaceholderScreen(
+              titleKey: 'navTasks',
+              phaseLabel: 'Phase 3 & 8 · Tasks & Scheduler',
+              icon: Icons.schedule,
+            ),
+          ),
+          GoRoute(
+            path: '/settings',
+            builder: (context, state) => const PhasePlaceholderScreen(
+              titleKey: 'navSettings',
+              phaseLabel: 'Phase 2 & 8 · Config & Health Check',
+              icon: Icons.settings_outlined,
+            ),
+          ),
+          GoRoute(
+            path: '/more',
+            builder: (context, state) => const MoreScreen(),
+          ),
+        ],
+      ),
+    ],
+  );
+});
+
+class AdaptiveShell extends ConsumerWidget {
+  const AdaptiveShell({super.key, required this.location, required this.child});
+
+  final String location;
+  final Widget child;
+
+  static const double tabletBreakpoint = 600;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isTablet = MediaQuery.sizeOf(context).width >= tabletBreakpoint;
+    final activeError = ref.watch(
+      errorAlertCenterProvider.select((s) => s.activeAlert),
+    );
+
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            _TopBar(isTablet: isTablet),
+            if (activeError != null)
+              ErrorAlertBanner(
+                error: activeError,
+                onDismiss: () =>
+                    ref.read(errorAlertCenterProvider.notifier).dismissActive(),
+              ),
+            Expanded(
+              child: isTablet
+                  ? Row(
+                      children: [
+                        _TabletRail(location: location),
+                        Expanded(child: child),
+                      ],
+                    )
+                  : child,
+            ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: isTablet
+          ? null
+          : _PhoneBottomNav(location: location),
+    );
+  }
+}
+
+class _TopBar extends ConsumerWidget {
+  const _TopBar({required this.isTablet});
+
+  final bool isTablet;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.cadence;
+    final l10n = AppLocalizations.of(context);
+    final isLowRam = ref.watch(deviceProfileProvider.select((p) => p.isLowRam));
+    final themeMode = ref.watch(themeModeProvider);
+    final hasErrors = ref.watch(
+      errorAlertCenterProvider.select((s) => s.history.isNotEmpty),
+    );
+
+    return Container(
+      height: 56,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: c.surfaceContainerLow,
+        border: Border(bottom: BorderSide(color: c.outlineVariant, width: 1)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: c.primaryContainer,
+              borderRadius: BorderRadius.circular(CadenceSpacing.radiusSm),
+              border: Border.all(color: c.primary),
+            ),
+            child: Icon(Icons.terminal, size: 18, color: c.onPrimaryContainer),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    l10n.t('appName'),
+                    style: CadenceTypography.titleLg.copyWith(
+                      color: c.onSurface,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (isLowRam && isTablet) ...[
+                  const SizedBox(width: 8),
+                  CadenceStatusChip(
+                    label: l10n.t('lowRamActive'),
+                    tone: CadenceChipTone.primary,
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          GestureDetector(
+            onLongPress: () => context.go('/settings'),
+            child: CadenceStatusChip(
+              label: isTablet ? l10n.t('engineLocal') : '4096',
+              icon: Icons.circle,
+              tone: hasErrors ? CadenceChipTone.error : CadenceChipTone.neutral,
+            ),
+          ),
+          const SizedBox(width: 4),
+          IconButton(
+            tooltip: l10n.t('darkTheme'),
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            onPressed: () {
+              ref
+                  .read(themeModeProvider.notifier)
+                  .state = themeMode == ThemeMode.dark
+                  ? ThemeMode.light
+                  : ThemeMode.dark;
+            },
+            icon: Icon(
+              themeMode == ThemeMode.dark
+                  ? Icons.light_mode_outlined
+                  : Icons.dark_mode_outlined,
+              size: 20,
+              color: c.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TabletRail extends StatelessWidget {
+  const _TabletRail({required this.location});
+
+  final String location;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.cadence;
+    final l10n = AppLocalizations.of(context);
+
+    final items = [
+      ('/projects', Icons.folder_outlined, l10n.t('navProjects')),
+      ('/workspace', Icons.code, l10n.t('navWorkspace')),
+      ('/chat', Icons.smart_toy_outlined, l10n.t('navChat')),
+      ('/terminal', Icons.terminal, l10n.t('navTerminal')),
+      ('/browser', Icons.public, l10n.t('navBrowser')),
+      ('/tasks', Icons.schedule, l10n.t('navTasks')),
+      ('/settings', Icons.settings_outlined, l10n.t('navSettings')),
+    ];
+
+    return Container(
+      width: 220,
+      decoration: BoxDecoration(
+        color: c.surfaceContainerLow,
+        border: Border(right: BorderSide(color: c.outlineVariant, width: 1)),
+      ),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          children: [
+            for (final (route, icon, label) in items)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: _RailItem(
+                  icon: icon,
+                  label: label,
+                  selected: location == route,
+                  onTap: () => context.go(route),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RailItem extends StatelessWidget {
+  const _RailItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.cadence;
+    return Material(
+      color: selected ? c.primaryContainer : Colors.transparent,
+      borderRadius: BorderRadius.circular(CadenceSpacing.radiusSm),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(CadenceSpacing.radiusSm),
+        child: Container(
+          constraints: const BoxConstraints(
+            minHeight: CadenceSpacing.touchTarget,
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(CadenceSpacing.radiusSm),
+            border: Border.all(
+              color: selected ? c.primary : Colors.transparent,
+              width: 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                icon,
+                size: 20,
+                color: selected ? c.onPrimaryContainer : c.onSurfaceVariant,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  style: CadenceTypography.labelLg.copyWith(
+                    color: selected ? c.onPrimaryContainer : c.onSurface,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PhoneBottomNav extends StatelessWidget {
+  const _PhoneBottomNav({required this.location});
+
+  final String location;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.cadence;
+    final l10n = AppLocalizations.of(context);
+    const routes = ['/projects', '/chat', '/workspace', '/terminal', '/more'];
+    final currentIndex = routes.indexOf(location).clamp(0, routes.length - 1);
+
+    return Container(
+      decoration: BoxDecoration(
+        color: c.surfaceContainerLow,
+        border: Border(top: BorderSide(color: c.outlineVariant, width: 1)),
+      ),
+      child: NavigationBar(
+        backgroundColor: c.surfaceContainerLow,
+        elevation: 0,
+        indicatorColor: c.primaryContainer,
+        selectedIndex: currentIndex,
+        onDestinationSelected: (idx) => context.go(routes[idx]),
+        destinations: [
+          NavigationDestination(
+            icon: const Icon(Icons.folder_outlined),
+            label: l10n.t('navProjects'),
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.smart_toy_outlined),
+            label: l10n.t('navChat'),
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.code),
+            label: l10n.t('navCode'),
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.terminal),
+            label: l10n.t('navTerminal'),
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.more_horiz),
+            label: l10n.t('navMore'),
+          ),
+        ],
+      ),
+    );
+  }
+}

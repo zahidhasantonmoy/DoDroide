@@ -1,0 +1,42 @@
+name: dodroide
+description: "DoDroide — Lightweight, offline-first Android Coding Agent with embedded engine, full terminal, and browser subagent."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.8.1
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_riverpod: ^2.6.1
+  go_router: ^14.8.1
+  intl: ^0.20.2
+  path: ^1.9.1
+  path_provider: ^2.1.5
+
+dev_dependencies:
+  flutter_lints: ^5.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/i18n/bn.json
+    - assets/i18n/en.json
+  fonts:
+    - family: AlbertSans
+      fonts:
+        - asset: assets/fonts/AlbertSans-SemiBold.ttf
+          weight: 600
+    - family: Commissioner
+      fonts:
+        - asset: assets/fonts/Commissioner-Regular.ttf
+          weight: 400
+    - family: SplineSansMono
+      fonts:
+        - asset: assets/fonts/SplineSansMono-Regular.ttf
+          weight: 400
