@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../features/chat/chat_screen.dart';
 import '../../features/common/phase_placeholder_screen.dart';
 import '../../features/config/config_editor_screen.dart';
 import '../../features/more/more_screen.dart';
 import '../../features/projects/projects_home_screen.dart';
+import '../../features/settings/models_keys_screen.dart';
+import '../../features/settings/permissions_settings_screen.dart';
 import '../../features/settings/settings_screen.dart';
 import '../../features/storage/storage_status_screen.dart';
 import '../../features/tasks/tasks_backbone_screen.dart';
@@ -42,11 +45,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/chat',
-            builder: (context, state) => const PhasePlaceholderScreen(
-              titleKey: 'navChat',
-              phaseLabel: 'Phase 4 · Agent Chat',
-              icon: Icons.smart_toy_outlined,
-            ),
+            builder: (context, state) => const ChatScreen(),
           ),
           GoRoute(
             path: '/terminal',
@@ -75,6 +74,14 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/settings/config-editor',
             builder: (context, state) => const ConfigEditorScreen(),
+          ),
+          GoRoute(
+            path: '/settings/models',
+            builder: (context, state) => const ModelsKeysScreen(),
+          ),
+          GoRoute(
+            path: '/settings/permissions',
+            builder: (context, state) => const PermissionsSettingsScreen(),
           ),
           GoRoute(
             path: '/more',

@@ -7,6 +7,8 @@ import '../../core/theme/cadence_typography.dart';
 import '../../core/widgets/cadence_widgets.dart';
 import '../config/config_editor_screen.dart';
 import '../config/config_repository.dart';
+import 'models_keys_screen.dart';
+import 'permissions_settings_screen.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -63,6 +65,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     context.go('/settings/config-editor');
                   } else if (id == 'storage') {
                     context.go('/storage');
+                  } else if (id == 'models') {
+                    context.go('/settings/models');
+                  } else if (id == 'permissions') {
+                    context.go('/settings/permissions');
                   } else {
                     setState(() => _section = id);
                   }
@@ -116,24 +122,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
         ),
         Expanded(
-          child: _section == 'config-editor'
-              ? const ConfigEditorScreen(embedded: true)
-              : Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 460),
-                      child: CadenceStateCard(
-                        title: _section,
-                        description:
-                            'Scheduled in upcoming phases of the DoDroide build roadmap.',
-                        badgeLabel: 'Coming next',
-                        badgeTone: CadenceChipTone.primary,
-                        icon: Icons.settings_outlined,
-                      ),
-                    ),
+          child: switch (_section) {
+            'config-editor' => const ConfigEditorScreen(embedded: true),
+            'models' => const ModelsKeysScreen(embedded: true),
+            'permissions' => const PermissionsSettingsScreen(embedded: true),
+            _ => Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 460),
+                  child: CadenceStateCard(
+                    title: _section,
+                    description:
+                        'Scheduled in upcoming phases of the DoDroide build roadmap.',
+                    badgeLabel: 'Coming next',
+                    badgeTone: CadenceChipTone.primary,
+                    icon: Icons.settings_outlined,
                   ),
                 ),
+              ),
+            ),
+          },
         ),
       ],
     );

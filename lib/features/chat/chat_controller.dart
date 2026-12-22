@@ -1,0 +1,382 @@
+import 'dart:async';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/errors/app_error.dart';
+import '../../core/errors/error_alert_center.dart';
+import '../../core/security/secure_key_store.dart';
+import '../../engine/agent_loop.dart';
+import '../../engine/context_compactor.dart';
+import '../../engine/engine_controller.dart';
+import '../../engine/llm_router.dart';
+import '../../engine/permission_evaluator.dart';
+import '../../engine/rules_skills_loader.dart';
+import '../../engine/session_journal.dart';
+import '../../engine/tools/agent_tools.dart';
+import '../../engine/tools/snapshot_manager.dart';
+import '../config/config_models.dart';
+import '../config/config_repository.dart';
+import '../projects/projects_controller.dart';
+import '../storage/storage_repository.dart';
+import 'chat_models.dart';
+
+class ChatController extends Notifier<ChatState> {
+  final ContextCompactor _compactor = const ContextCompactor();
+  AgentLoop? _activeLoop;
+  Completer<bool>? _approvalCompleter;
+  SnapshotManager? _snapshotManager;
+  int _msgSeq = 0;
+
+  @override
+  ChatState build() {
+    ref.onDispose(() {
+      _activeLoop?.cancel();
+      _approvalCompleter?.complete(false);
+    });
+    return const ChatState();
+  }
+
+  void setMode(AgentMode mode) {
+    state = state.copyWith(mode: mode);
+  }
+
+  void resolvePendingApproval(bool approved) {
+    final comp = _approvalCompleter;
+    _approvalCompleter = null;
+    state = state.copyWith(clearApproval: true);
+    if (comp != null && !comp.isCompleted) {
+      comp.complete(approved);
+    }
+  }
+
+  void stopRun() {
+    _activeLoop?.cancel();
+    resolvePendingApproval(false);
+    state = state.copyWith(isRunning: false);
+  }
+
+  void clearSession() {
+    stopRun();
+    state = ChatState(
+      mode: state.mode,
+      sessionId: 'sess_${DateTime.now().millisecondsSinceEpoch}',
+    );
+  }
+
+  Future<void> sendMessage(String rawInput) async {
+    final input = rawInput.trim();
+    if (input.isEmpty || state.isRunning) return;
+
+    if (input.startsWith('/')) {
+      await _handleSlashCommand(input);
+      return;
+    }
+
+    _appendMessage(ChatMessageRole.user, input);
+    await _runAgentTurn();
+  }
+
+  Future<void> undoLast() async {
+    final snap = _snapshotManager;
+    if (snap == null || !snap.canUndo) {
+      _appendMessage(
+        ChatMessageRole.system,
+        'Nothing to undo in this session.',
+      );
+      return;
+    }
+    final reverted = await snap.undoLast();
+    state = state.copyWith(undoCount: snap.undoCount);
+    _appendMessage(ChatMessageRole.system, 'Reverted changes to: $reverted');
+  }
+
+  Future<void> redoLast() async {
+    final snap = _snapshotManager;
+    if (snap == null || !snap.canRedo) {
+      _appendMessage(ChatMessageRole.system, 'Nothing to redo.');
+      return;
+    }
+    final reapplied = await snap.redoLast();
+    state = state.copyWith(undoCount: snap.undoCount);
+    _appendMessage(ChatMessageRole.system, 'Re-applied changes to: $reapplied');
+  }
+
+  Future<void> compactNow() async {
+    final llmMessages = state.messages
+        .where(
+          (m) =>
+              m.role == ChatMessageRole.user ||
+              m.role == ChatMessageRole.assistant,
+        )
+        .map((m) => m.toLlmJson())
+        .toList();
+    final result = _compactor.compact(llmMessages);
+    if (!result.didCompact) {
+      _appendMessage(
+        ChatMessageRole.system,
+        'Conversation is already compact (${result.tokensBefore} est. tokens).',
+      );
+      return;
+    }
+    final rebuilt = <ChatMessage>[
+      for (final m in result.messages)
+        ChatMessage(
+          id: _nextId(),
+          role: m['role'] == 'user'
+              ? ChatMessageRole.user
+              : ChatMessageRole.assistant,
+          text: m['content'].toString(),
+          timestamp: DateTime.now(),
+        ),
+    ];
+    final pct = (_compactor.usageRatio(result.messages) * 100).round();
+    state = state.copyWith(messages: rebuilt, tokenUsagePct: pct);
+    _appendMessage(
+      ChatMessageRole.system,
+      'Compacted ${result.compactedCount} message(s): ~${result.tokensBefore} → ~${result.tokensAfter} tokens.',
+    );
+  }
+
+  Future<void> _handleSlashCommand(String raw) async {
+    final parts = raw.split(RegExp(r'\s+'));
+    final cmd = parts.first.toLowerCase();
+    final rest = raw.substring(cmd.length).trim();
+
+    switch (cmd) {
+      case '/undo':
+        await undoLast();
+      case '/redo':
+        await redoLast();
+      case '/compact':
+        await compactNow();
+      case '/clear':
+        clearSession();
+      case '/init':
+        final storage = await ref.read(storageControllerProvider.future);
+        final backend = ref
+            .read(storageRepositoryProvider)
+            .activeBackendFor(storage);
+        final proj = ref
+            .read(projectsControllerProvider)
+            .valueOrNull
+            ?.activeProject;
+        final root = proj != null && !proj.isExternal ? proj.path : '';
+        final summary = await RulesSkillsLoader(
+          backend,
+        ).generateProjectSummary(root);
+        _appendMessage(
+          ChatMessageRole.system,
+          'Generated project context:\n$summary',
+        );
+      case '/learn':
+        if (rest.isEmpty) {
+          _appendMessage(
+            ChatMessageRole.system,
+            'Usage: /learn <note to remember>',
+          );
+          return;
+        }
+        final storage = await ref.read(storageControllerProvider.future);
+        final backend = ref
+            .read(storageRepositoryProvider)
+            .activeBackendFor(storage);
+        final proj = ref
+            .read(projectsControllerProvider)
+            .valueOrNull
+            ?.activeProject;
+        final root = proj != null && !proj.isExternal ? proj.path : '';
+        await RulesSkillsLoader(backend).appendMemory(root, rest);
+        _appendMessage(
+          ChatMessageRole.system,
+          'Saved to agent memory: "$rest"',
+        );
+      default:
+        _appendMessage(
+          ChatMessageRole.system,
+          'Unknown command: $cmd. Try /init, /compact, /undo, /redo, /learn, /clear.',
+        );
+    }
+  }
+
+  Future<void> _runAgentTurn() async {
+    state = state.copyWith(isRunning: true, rateLimitCooldownSec: 0);
+    try {
+      final storage = await ref.read(storageControllerProvider.future);
+      final backend = ref
+          .read(storageRepositoryProvider)
+          .activeBackendFor(storage);
+      final proj = ref
+          .read(projectsControllerProvider)
+          .valueOrNull
+          ?.activeProject;
+      final projectRoot = proj != null && !proj.isExternal ? proj.path : '';
+      final projectName = proj?.name ?? 'workspace';
+
+      final configBundle = await ref.read(configControllerProvider.future);
+      final routerMap =
+          configBundle.lastGoodMaps[ConfigFileKind.router] ??
+          ConfigDefaults.routerConfig();
+      final permsMap =
+          configBundle.lastGoodMaps[ConfigFileKind.permissions] ??
+          ConfigDefaults.permissionsConfig();
+
+      final keyStore = ref.read(secureKeyStoreProvider);
+      final keyRef = routerMap['unifiedKeyRef'] as String?;
+      final apiKey = await keyStore.resolveReferenceOrNull(keyRef);
+      final baseUrl =
+          (routerMap['baseUrl'] as String?) ?? 'https://api.openai.com/v1';
+      final rawProviders = (routerMap['providers'] as List?) ?? const [];
+      final limits = (routerMap['limits'] as Map?) ?? const {};
+      final cooldownSec = (limits['cooldownOnRateLimitSec'] as int?) ?? 60;
+
+      final providers = <ProviderEndpoint>[
+        if (rawProviders.isEmpty)
+          ProviderEndpoint(
+            name: 'default',
+            baseUrl: baseUrl,
+            model: 'auto',
+            apiKey: apiKey,
+          )
+        else
+          for (final p in rawProviders)
+            ProviderEndpoint(
+              name: ((p as Map)['name'] as String?) ?? 'provider',
+              baseUrl: (p['baseUrl'] as String?) ?? baseUrl,
+              model: (p['model'] as String?) ?? 'auto',
+              apiKey: apiKey,
+            ),
+      ];
+
+      final snap = _snapshotManager ??= SnapshotManager(
+        backend,
+        projectRelativeRoot: projectRoot,
+      );
+      final tools = AgentTools(
+        backend: backend,
+        projectRelativeRoot: projectRoot,
+        snapshots: snap,
+      );
+      final router = LlmRouter(cooldownOnRateLimitSec: cooldownSec);
+      final loop = AgentLoop(
+        router: router,
+        tools: tools,
+        permissions: PermissionEvaluator.fromConfig(permsMap),
+        rulesLoader: RulesSkillsLoader(backend),
+        journal: SessionJournal(backend),
+        projectRelativeRoot: projectRoot,
+        projectName: projectName,
+      );
+      _activeLoop = loop;
+
+      final llmHistory = state.messages
+          .where(
+            (m) =>
+                m.role == ChatMessageRole.user ||
+                m.role == ChatMessageRole.assistant,
+          )
+          .map((m) => m.toLlmJson())
+          .toList();
+
+      await loop.run(
+        sessionId: state.sessionId,
+        mode: state.mode,
+        providers: providers,
+        conversation: llmHistory,
+        requestApproval: (toolName, args, summary) async {
+          final id = 'apr_${DateTime.now().millisecondsSinceEpoch}';
+          _approvalCompleter = Completer<bool>();
+          state = state.copyWith(
+            pendingApproval: ChatApprovalRequest(
+              id: id,
+              toolName: toolName,
+              summary: summary,
+            ),
+          );
+          await ref
+              .read(backgroundChannelProvider)
+              .showApprovalNotification(
+                approvalId: id,
+                title: 'Approval required: $toolName',
+                detail: summary,
+              );
+          return _approvalCompleter!.future;
+        },
+        onEvent: (ev) {
+          switch (ev.type) {
+            case 'assistant':
+              _appendMessage(ChatMessageRole.assistant, ev.text);
+            case 'tool_result':
+              _appendMessage(
+                ChatMessageRole.tool,
+                ev.text,
+                toolName: ev.toolName,
+              );
+              state = state.copyWith(undoCount: snap.undoCount);
+            case 'tool_denied':
+              _appendMessage(
+                ChatMessageRole.tool,
+                ev.text,
+                toolName: ev.toolName,
+                isDenied: true,
+              );
+            case 'rate_limit':
+            case 'system':
+              _appendMessage(ChatMessageRole.system, ev.text);
+          }
+        },
+      );
+    } on RateLimitExhaustedException catch (rl) {
+      state = state.copyWith(rateLimitCooldownSec: rl.retryAfterSeconds);
+      ref
+          .read(errorAlertCenterProvider.notifier)
+          .report(
+            category: ErrorCategory.network,
+            severity: ErrorSeverity.warning,
+            title: 'All API keys rate limited',
+            message: rl.toString(),
+            code: 'HTTP_429',
+          );
+      _appendMessage(ChatMessageRole.system, rl.toString());
+    } catch (e, st) {
+      ref
+          .read(errorAlertCenterProvider.notifier)
+          .report(
+            category: ErrorCategory.network,
+            severity: ErrorSeverity.error,
+            title: 'Agent run failed',
+            message: e.toString(),
+            technicalDetails: st.toString(),
+          );
+      _appendMessage(ChatMessageRole.system, 'Error: $e');
+    } finally {
+      _activeLoop = null;
+      state = state.copyWith(isRunning: false, clearApproval: true);
+    }
+  }
+
+  void _appendMessage(
+    ChatMessageRole role,
+    String text, {
+    String? toolName,
+    bool isDenied = false,
+  }) {
+    final msg = ChatMessage(
+      id: _nextId(),
+      role: role,
+      text: text,
+      timestamp: DateTime.now(),
+      toolName: toolName,
+      isDenied: isDenied,
+    );
+    final updated = [...state.messages, msg];
+    final pct =
+        (_compactor.usageRatio(updated.map((m) => m.toLlmJson()).toList()) *
+                100)
+            .round();
+    state = state.copyWith(messages: updated, tokenUsagePct: pct);
+  }
+
+  String _nextId() => 'm_${++_msgSeq}';
+}
+
+final chatControllerProvider = NotifierProvider<ChatController, ChatState>(
+  ChatController.new,
+);
