@@ -81,6 +81,40 @@ class BrowserController extends Notifier<BrowserState> {
     state = state.copyWith(lightMode: !state.lightMode);
   }
 
+  void toggleDesktopMode() {
+    state = state.copyWith(desktopMode: !state.desktopMode);
+  }
+
+  void toggleApiCapture() {
+    state = state.copyWith(apiCaptureEnabled: !state.apiCaptureEnabled);
+  }
+
+  /// Silently updates the displayed URL when the user clicks links inside WebView.
+  void syncPageUrl(String url) {
+    if (url.isEmpty || url == state.currentUrl) return;
+    if (!isUrlAllowed(url)) return;
+    state = state.copyWith(currentUrl: url);
+  }
+
+  /// Guards against injecting JS XHR/fetch wrappers on auth or human-verification domains
+  /// (e.g. Cloudflare Turnstile, Google OAuth, hCaptcha, reCAPTCHA) so browsing stays natural.
+  bool shouldInjectApiCapture(String url) {
+    if (!state.apiCaptureEnabled || state.isTakeOver) return false;
+    final lower = url.toLowerCase();
+    const sensitiveTokens = [
+      'challenges.cloudflare.com',
+      'turnstile',
+      'accounts.google.com',
+      'hcaptcha.com',
+      'recaptcha.net',
+      'auth0.com',
+    ];
+    for (final token in sensitiveTokens) {
+      if (lower.contains(token)) return false;
+    }
+    return true;
+  }
+
   void togglePause() {
     state = state.copyWith(isPaused: !state.isPaused);
   }

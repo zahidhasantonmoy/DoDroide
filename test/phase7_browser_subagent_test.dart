@@ -159,5 +159,78 @@ void main() {
       expect(find.text('Light mode'), findsOneWidget);
       expect(find.text('Take over'), findsOneWidget);
     });
+
+    test(
+      'shouldInjectApiCapture respects opt-in and skips Turnstile/OAuth domains',
+      () {
+        final container = ProviderContainer();
+        addTearDown(container.dispose);
+        final ctrl = container.read(browserControllerProvider.notifier);
+
+        // Off by default for natural browsing
+        expect(
+          ctrl.shouldInjectApiCapture('https://api.example.com/v1'),
+          isFalse,
+        );
+
+        ctrl.toggleApiCapture();
+        expect(
+          ctrl.shouldInjectApiCapture('https://api.example.com/v1'),
+          isTrue,
+        );
+        expect(
+          ctrl.shouldInjectApiCapture(
+            'https://challenges.cloudflare.com/cdn-cgi',
+          ),
+          isFalse,
+        );
+        expect(
+          ctrl.shouldInjectApiCapture('https://accounts.google.com/o/oauth2'),
+          isFalse,
+        );
+      },
+    );
+
+    testWidgets(
+      'syncs URL opened from Chat and expands compact tools on 375x812 phone',
+      (tester) async {
+        tester.view.physicalSize = const Size(375, 812);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final container = ProviderContainer(overrides: overrides());
+        addTearDown(container.dispose);
+
+        // Simulate Chat browser_open before visiting /browser
+        container
+            .read(browserControllerProvider.notifier)
+            .openUrl('https://www.google.com');
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const DoDroideApp(),
+          ),
+        );
+        await tester.pump();
+        await tester.pumpAndSettle();
+
+        // Navigate via More -> Browser
+        await tester.tap(find.text('More'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Browser'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('https://www.google.com'), findsOneWidget);
+        expect(find.text('Desktop site'), findsNothing);
+
+        // Expand Tools drawer
+        await tester.tap(find.byTooltip('Browser tools'));
+        await tester.pumpAndSettle();
+        expect(find.text('Desktop site'), findsOneWidget);
+        expect(find.text('API capture'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

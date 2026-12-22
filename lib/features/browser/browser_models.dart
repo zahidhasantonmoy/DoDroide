@@ -93,6 +93,8 @@ class BrowserState {
     this.currentUrl = '',
     this.isLoading = false,
     this.lightMode = false,
+    this.desktopMode = false,
+    this.apiCaptureEnabled = false,
     this.isPaused = false,
     this.isTakeOver = false,
     this.projectIsolatedCookies = true,
@@ -106,6 +108,8 @@ class BrowserState {
   final String currentUrl;
   final bool isLoading;
   final bool lightMode;
+  final bool desktopMode;
+  final bool apiCaptureEnabled;
   final bool isPaused;
   final bool isTakeOver;
   final bool projectIsolatedCookies;
@@ -119,6 +123,8 @@ class BrowserState {
     String? currentUrl,
     bool? isLoading,
     bool? lightMode,
+    bool? desktopMode,
+    bool? apiCaptureEnabled,
     bool? isPaused,
     bool? isTakeOver,
     bool? projectIsolatedCookies,
@@ -133,6 +139,8 @@ class BrowserState {
       currentUrl: currentUrl ?? this.currentUrl,
       isLoading: isLoading ?? this.isLoading,
       lightMode: lightMode ?? this.lightMode,
+      desktopMode: desktopMode ?? this.desktopMode,
+      apiCaptureEnabled: apiCaptureEnabled ?? this.apiCaptureEnabled,
       isPaused: isPaused ?? this.isPaused,
       isTakeOver: isTakeOver ?? this.isTakeOver,
       projectIsolatedCookies:
