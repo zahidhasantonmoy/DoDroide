@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.StrictMode
 import android.view.WindowManager
+import com.dodroide.app.pty.PtyPlugin
 import com.dodroide.app.saf.SafPlugin
 import com.dodroide.app.service.BackgroundPlugin
 import io.flutter.embedding.android.FlutterActivity
@@ -20,6 +21,7 @@ class MainActivity : FlutterActivity(), ComponentCallbacks2 {
     private val memoryTrimChannel = "com.dodroide.app/memory_trim"
     private var trimEventSink: EventChannel.EventSink? = null
     private var safPlugin: SafPlugin? = null
+    private var ptyPlugin: PtyPlugin? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val isDebuggable = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
@@ -51,6 +53,12 @@ class MainActivity : FlutterActivity(), ComponentCallbacks2 {
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, BackgroundPlugin.CHANNEL_NAME)
             .setMethodCallHandler(BackgroundPlugin(this))
+
+        ptyPlugin = PtyPlugin(this)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PtyPlugin.METHOD_CHANNEL)
+            .setMethodCallHandler(ptyPlugin)
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, PtyPlugin.OUTPUT_CHANNEL)
+            .setStreamHandler(ptyPlugin)
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, systemChannel)
             .setMethodCallHandler { call, result ->
@@ -116,6 +124,8 @@ class MainActivity : FlutterActivity(), ComponentCallbacks2 {
     override fun onDestroy() {
         safPlugin?.dispose()
         safPlugin = null
+        ptyPlugin?.dispose()
+        ptyPlugin = null
         super.onDestroy()
     }
 }

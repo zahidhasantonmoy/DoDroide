@@ -15,6 +15,7 @@ import '../../features/settings/permissions_settings_screen.dart';
 import '../../features/settings/settings_screen.dart';
 import '../../features/storage/storage_status_screen.dart';
 import '../../features/tasks/tasks_backbone_screen.dart';
+import '../../features/terminal/terminal_screen.dart';
 import '../../engine/engine_controller.dart';
 import '../errors/error_alert_center.dart';
 import '../i18n/app_localizations.dart';
@@ -53,11 +54,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/terminal',
-            builder: (context, state) => const PhasePlaceholderScreen(
-              titleKey: 'navTerminal',
-              phaseLabel: 'Phase 6 · Full Terminal (PTY)',
-              icon: Icons.terminal,
-            ),
+            builder: (context, state) => const TerminalScreen(),
           ),
           GoRoute(
             path: '/browser',

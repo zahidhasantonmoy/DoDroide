@@ -12,6 +12,7 @@ import '../../engine/rules_skills_loader.dart';
 import '../../engine/session_journal.dart';
 import '../../engine/tools/agent_tools.dart';
 import '../../engine/tools/snapshot_manager.dart';
+import '../terminal/terminal_controller.dart';
 import '../config/config_models.dart';
 import '../config/config_repository.dart';
 import '../projects/projects_controller.dart';
@@ -249,10 +250,21 @@ class ChatController extends Notifier<ChatState> {
         backend,
         projectRelativeRoot: projectRoot,
       );
+      final pty = ref.read(ptyChannelProvider);
       final tools = AgentTools(
         backend: backend,
         projectRelativeRoot: projectRoot,
         snapshots: snap,
+        commandHook: (cmd) async {
+          final res = await pty.runOneShot(
+            command: cmd,
+            cwd: storage.fastModeRootPath,
+          );
+          final suffix = res.timedOut
+              ? '\n[timed out]'
+              : '\n[exit ${res.exitCode}]';
+          return '${res.output}$suffix';
+        },
       );
       final router = LlmRouter(cooldownOnRateLimitSec: cooldownSec);
       final loop = AgentLoop(
