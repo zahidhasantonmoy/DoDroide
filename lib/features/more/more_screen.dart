@@ -22,6 +22,16 @@ class MoreScreen extends ConsumerWidget {
         ),
         const SizedBox(height: 12),
         _MoreTile(
+          icon: Icons.account_tree_outlined,
+          label: 'GitHub',
+          onTap: () => context.go('/github'),
+        ),
+        _MoreTile(
+          icon: Icons.checklist_outlined,
+          label: 'Plans & Build',
+          onTap: () => context.go('/plan'),
+        ),
+        _MoreTile(
           icon: Icons.public,
           label: l10n.t('navBrowser'),
           onTap: () => context.go('/browser'),
