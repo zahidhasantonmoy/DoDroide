@@ -18,7 +18,9 @@ import '../browser/browser_controller.dart';
 import '../terminal/terminal_controller.dart';
 import '../config/config_models.dart';
 import '../config/config_repository.dart';
+import '../ide/ide_controller.dart';
 import '../projects/projects_controller.dart';
+import '../storage/project_storage_resolver.dart';
 import '../storage/storage_repository.dart';
 import 'chat_models.dart';
 
@@ -345,14 +347,17 @@ class ChatController extends Notifier<ChatState> {
     state = state.copyWith(isRunning: true, rateLimitCooldownSec: 0);
     try {
       final storage = await ref.read(storageControllerProvider.future);
-      final backend = ref
-          .read(storageRepositoryProvider)
-          .activeBackendFor(storage);
       final proj = ref
           .read(projectsControllerProvider)
           .valueOrNull
           ?.activeProject;
-      final projectRoot = proj != null && !proj.isExternal ? proj.path : '';
+      final resolved = ProjectStorageResolver.resolve(
+        repository: ref.read(storageRepositoryProvider),
+        storage: storage,
+        activeProject: proj,
+      );
+      final backend = resolved.backend;
+      final projectRoot = resolved.relativeRoot;
       final projectName = proj?.name ?? 'workspace';
 
       final configBundle = await ref.read(configControllerProvider.future);
@@ -522,6 +527,16 @@ class ChatController extends Notifier<ChatState> {
                 toolName: ev.toolName,
                 actionUrl: actionUrl,
               );
+              if (ev.toolName == 'write_file' || ev.toolName == 'edit_file') {
+                final changedPath = ev.toolArgs?['path'] as String?;
+                if (changedPath != null && changedPath.isNotEmpty) {
+                  unawaited(
+                    ref
+                        .read(ideControllerProvider.notifier)
+                        .onExternalFileChanged(changedPath),
+                  );
+                }
+              }
               state = state.copyWith(undoCount: snap.undoCount);
             case 'tool_denied':
               streamingMsgId = null;

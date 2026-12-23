@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -6,6 +7,8 @@ import '../../core/errors/app_error.dart';
 import '../../core/errors/error_alert_center.dart';
 import '../../core/performance/low_ram_profile.dart';
 import '../projects/projects_controller.dart';
+import '../storage/project_storage_resolver.dart';
+import '../storage/storage_backend.dart';
 import '../storage/storage_models.dart';
 import '../storage/storage_repository.dart';
 import 'diff_engine.dart';
@@ -120,46 +123,141 @@ class IdeState {
 }
 
 class IdeController extends AsyncNotifier<IdeState> {
+  static const String _draftsCachePath = 'app/cache/unsaved_drafts.json';
   Timer? _autoSaveTimer;
+  bool _disposed = false;
+  int _externalReloadSeq = 0;
+
+  int get externalReloadSeq => _externalReloadSeq;
 
   @override
   Future<IdeState> build() async {
-    ref.onDispose(() => _autoSaveTimer?.cancel());
-    final storage = await ref.watch(storageControllerProvider.future);
-    final project = ref.watch(
-      projectsControllerProvider.select((s) => s.valueOrNull?.activeProject),
-    );
-    final root = project != null && !project.isExternal ? project.path : '';
-    final backend = ref
-        .read(storageRepositoryProvider)
-        .activeBackendFor(storage);
-
+    _disposed = false;
+    ref.onDispose(() {
+      _disposed = true;
+      _autoSaveTimer?.cancel();
+      _autoSaveTimer = null;
+    });
+    final resolved = await _resolveActiveBackend();
     List<StorageEntry> rootEntries = const [];
-    if (root.isNotEmpty) {
+    if (resolved.relativeRoot.isNotEmpty || resolved.isExternal) {
       try {
-        rootEntries = await backend.listEntries(root);
+        rootEntries = await resolved.backend.listEntries(resolved.relativeRoot);
       } catch (_) {}
     }
 
-    return IdeState(projectRoot: root, dirCache: {'': rootEntries});
+    return IdeState(
+      projectRoot: resolved.relativeRoot,
+      dirCache: {'': rootEntries},
+    );
+  }
+
+  Future<({StorageBackend backend, String relativeRoot, bool isExternal})>
+  _resolveActiveBackend() async {
+    final storage = await ref.watch(storageControllerProvider.future);
+    final projectsState = await ref.watch(projectsControllerProvider.future);
+    final project = projectsState.activeProject;
+    final repo = ref.read(storageRepositoryProvider);
+    final resolved = ProjectStorageResolver.resolve(
+      repository: repo,
+      storage: storage,
+      activeProject: project,
+    );
+    return (
+      backend: resolved.backend,
+      relativeRoot: resolved.relativeRoot,
+      isExternal: project?.isExternal ?? false,
+    );
+  }
+
+  Future<({StorageBackend backend, String relativeRoot, bool isExternal})>
+  _readActiveBackend() async {
+    final storage = await ref.read(storageControllerProvider.future);
+    final projectsState = await ref.read(projectsControllerProvider.future);
+    final project = projectsState.activeProject;
+    final repo = ref.read(storageRepositoryProvider);
+    final resolved = ProjectStorageResolver.resolve(
+      repository: repo,
+      storage: storage,
+      activeProject: project,
+    );
+    return (
+      backend: resolved.backend,
+      relativeRoot: resolved.relativeRoot,
+      isExternal: project?.isExternal ?? false,
+    );
   }
 
   String _fullPath(IdeState s, String rel) {
-    if (s.projectRoot.isEmpty) return rel;
-    return rel.isEmpty ? s.projectRoot : '${s.projectRoot}/$rel';
+    final clean = rel.replaceAll('\\', '/').trim();
+    if (s.projectRoot.isEmpty) return clean;
+    return clean.isEmpty ? s.projectRoot : '${s.projectRoot}/$clean';
   }
 
-  Future<void> refreshTree() async {
+  Future<void> refreshTree({Set<String> extraDirs = const {}}) async {
     final current = state.valueOrNull;
-    if (current == null || current.projectRoot.isEmpty) return;
-    final storage = await ref.read(storageControllerProvider.future);
-    final backend = ref
-        .read(storageRepositoryProvider)
-        .activeBackendFor(storage);
-    final rootEntries = await backend.listEntries(current.projectRoot);
-    state = AsyncData(
-      current.copyWith(dirCache: {...current.dirCache, '': rootEntries}),
-    );
+    if (current == null || _disposed) return;
+    final resolved = await _readActiveBackend();
+    if (current.projectRoot.isEmpty && !resolved.isExternal) return;
+
+    final updatedCache = Map<String, List<StorageEntry>>.from(current.dirCache);
+    final dirsToRefresh = <String>{'', ...current.expandedDirs, ...extraDirs};
+    for (final dir in dirsToRefresh) {
+      try {
+        final entries = await resolved.backend.listEntries(
+          _fullPath(current, dir),
+        );
+        updatedCache[dir] = entries;
+      } catch (_) {}
+    }
+    if (_disposed) return;
+    final latest = state.valueOrNull ?? current;
+    state = AsyncData(latest.copyWith(dirCache: updatedCache));
+  }
+
+  Future<void> onExternalFileChanged(String relPath) async {
+    if (_disposed) return;
+    final clean = relPath.replaceAll('\\', '/').trim();
+    final parentDirs = <String>{};
+    final segments = clean.split('/')..removeLast();
+    var acc = '';
+    for (final seg in segments) {
+      if (seg.isEmpty) continue;
+      acc = acc.isEmpty ? seg : '$acc/$seg';
+      parentDirs.add(acc);
+    }
+
+    final current = state.valueOrNull;
+    if (current != null && parentDirs.isNotEmpty) {
+      final expanded = {...current.expandedDirs, ...parentDirs};
+      state = AsyncData(current.copyWith(expandedDirs: expanded));
+    }
+
+    await refreshTree(extraDirs: parentDirs);
+    if (_disposed) return;
+
+    final latest = state.valueOrNull;
+    if (latest == null) return;
+    final openTab = latest.openTabs
+        .where((t) => t.relativePath == clean)
+        .firstOrNull;
+    if (openTab != null && !openTab.isDirty) {
+      try {
+        final resolved = await _readActiveBackend();
+        final fresh = await resolved.backend.readText(_fullPath(latest, clean));
+        if (_disposed) return;
+        _externalReloadSeq++;
+        final cur = state.valueOrNull ?? latest;
+        final tabs = cur.openTabs
+            .map(
+              (t) => t.relativePath == clean
+                  ? t.copyWith(content: fresh, savedContent: fresh)
+                  : t,
+            )
+            .toList();
+        state = AsyncData(cur.copyWith(openTabs: tabs));
+      } catch (_) {}
+    }
   }
 
   Future<void> toggleDirectory(String relPath) async {
@@ -173,11 +271,11 @@ class IdeController extends AsyncNotifier<IdeState> {
     }
 
     expanded.add(relPath);
-    final storage = await ref.read(storageControllerProvider.future);
-    final backend = ref
-        .read(storageRepositoryProvider)
-        .activeBackendFor(storage);
-    final entries = await backend.listEntries(_fullPath(current, relPath));
+    final resolved = await _readActiveBackend();
+    final entries = await resolved.backend.listEntries(
+      _fullPath(current, relPath),
+    );
+    if (_disposed) return;
     state = AsyncData(
       current.copyWith(
         expandedDirs: expanded,
@@ -188,38 +286,38 @@ class IdeController extends AsyncNotifier<IdeState> {
 
   Future<void> openFile(String relPath, {int? sizeBytes}) async {
     final current = state.valueOrNull;
-    if (current == null) return;
+    if (current == null || _disposed) return;
 
     if (current.openTabs.any((t) => t.relativePath == relPath)) {
       state = AsyncData(current.copyWith(activeTabPath: relPath));
       return;
     }
 
-    final storage = await ref.read(storageControllerProvider.future);
-    final backend = ref
-        .read(storageRepositoryProvider)
-        .activeBackendFor(storage);
+    final resolved = await _readActiveBackend();
     final full = _fullPath(current, relPath);
     var text = '';
     var truncated = false;
 
     if (sizeBytes != null && sizeBytes > kLargeFileThresholdBytes) {
       truncated = true;
-      final bytes = await backend.readBytes(full);
+      final bytes = await resolved.backend.readBytes(full);
       text = String.fromCharCodes(bytes.take(kLargeFilePreviewBytes));
-      ref
-          .read(errorAlertCenterProvider.notifier)
-          .report(
-            category: ErrorCategory.storage,
-            severity: ErrorSeverity.warning,
-            title: 'Large file (>10 MB)',
-            message:
-                'Opened read-only preview of ${p.basename(relPath)} to protect phone memory.',
-            code: 'LARGE_FILE_GUARD',
-          );
+      if (!_disposed) {
+        ref
+            .read(errorAlertCenterProvider.notifier)
+            .report(
+              category: ErrorCategory.storage,
+              severity: ErrorSeverity.warning,
+              title: 'Large file (>10 MB)',
+              message:
+                  'Opened read-only preview of ${p.basename(relPath)} to protect phone memory.',
+              code: 'LARGE_FILE_GUARD',
+            );
+      }
     } else {
-      text = await backend.readText(full);
+      text = await resolved.backend.readText(full);
     }
+    if (_disposed) return;
 
     final maxTabs = ref.read(deviceProfileProvider).maxEditorTabs;
     final tabs = List<EditorTab>.from(current.openTabs);
@@ -264,7 +362,7 @@ class IdeController extends AsyncNotifier<IdeState> {
 
   void updateTabContent(String relPath, String newText) {
     final current = state.valueOrNull;
-    if (current == null) return;
+    if (current == null || _disposed) return;
     final tabs = current.openTabs
         .map(
           (t) => t.relativePath == relPath && !t.isLargeFileTruncated
@@ -274,66 +372,208 @@ class IdeController extends AsyncNotifier<IdeState> {
         .toList();
     state = AsyncData(current.copyWith(openTabs: tabs));
 
+    // Persist unsaved draft immediately for crash/Safe Mode recovery.
+    unawaited(_persistUnsavedDrafts(tabs));
+
     _autoSaveTimer?.cancel();
-    _autoSaveTimer = Timer(const Duration(milliseconds: 800), () {
+    _autoSaveTimer = Timer(const Duration(milliseconds: 1500), () {
+      if (_disposed) return;
       saveTab(relPath);
     });
   }
 
-  Future<void> saveTab(String relPath) async {
+  Future<void> flushAllDirtyTabs() async {
+    _autoSaveTimer?.cancel();
     final current = state.valueOrNull;
-    if (current == null) return;
+    if (current == null || _disposed) return;
+    for (final tab in current.openTabs) {
+      if (tab.isDirty && !tab.isLargeFileTruncated) {
+        await saveTab(tab.relativePath);
+      }
+    }
+  }
+
+  Future<bool> saveTab(String relPath) async {
+    final current = state.valueOrNull;
+    if (current == null || _disposed) return false;
     final tab = current.openTabs
         .where((t) => t.relativePath == relPath)
         .firstOrNull;
-    if (tab == null || tab.isLargeFileTruncated || !tab.isDirty) return;
+    if (tab == null || tab.isLargeFileTruncated || !tab.isDirty) return true;
 
-    final storage = await ref.read(storageControllerProvider.future);
-    final backend = ref
-        .read(storageRepositoryProvider)
-        .activeBackendFor(storage);
-    await backend.writeText(_fullPath(current, relPath), tab.content);
+    try {
+      final resolved = await _readActiveBackend();
+      final full = _fullPath(current, relPath);
+      await resolved.backend.writeText(full, tab.content);
+      // Verify the write actually persisted to storage.
+      final readBack = await resolved.backend.readText(full);
+      if (readBack != tab.content) {
+        throw StateError('Write verification mismatch for $relPath');
+      }
+      if (_disposed) return true;
 
-    final tabs = current.openTabs
-        .map(
-          (t) => t.relativePath == relPath
-              ? t.copyWith(savedContent: tab.content)
-              : t,
-        )
-        .toList();
-    final diffs = List<FileDiff>.from(current.pendingDiffs)
-      ..removeWhere((d) => d.relativePath == relPath);
-    diffs.add(
-      DiffEngine.compute(
-        relativePath: relPath,
-        originalContent: tab.savedContent,
-        modifiedContent: tab.content,
-      ),
-    );
-    state = AsyncData(current.copyWith(openTabs: tabs, pendingDiffs: diffs));
+      final latest = state.valueOrNull ?? current;
+      final tabs = latest.openTabs
+          .map(
+            (t) => t.relativePath == relPath
+                ? t.copyWith(savedContent: tab.content)
+                : t,
+          )
+          .toList();
+      final diffs = List<FileDiff>.from(latest.pendingDiffs)
+        ..removeWhere((d) => d.relativePath == relPath);
+      diffs.add(
+        DiffEngine.compute(
+          relativePath: relPath,
+          originalContent: tab.savedContent,
+          modifiedContent: tab.content,
+        ),
+      );
+      state = AsyncData(latest.copyWith(openTabs: tabs, pendingDiffs: diffs));
+      unawaited(_persistUnsavedDrafts(tabs));
+      return true;
+    } catch (e, st) {
+      if (!_disposed) {
+        ref
+            .read(errorAlertCenterProvider.notifier)
+            .report(
+              category: ErrorCategory.storage,
+              severity: ErrorSeverity.error,
+              title: 'Save failed: ${tab.fileName}',
+              message: e.toString(),
+              technicalDetails: st.toString(),
+              actions: [
+                ErrorRecoveryAction(
+                  label: 'Retry',
+                  isPrimary: true,
+                  onTap: () => saveTab(relPath),
+                ),
+              ],
+            );
+      }
+      return false;
+    }
+  }
+
+  Future<void> _persistUnsavedDrafts(List<EditorTab> tabs) async {
+    try {
+      final storage = await ref.read(storageControllerProvider.future);
+      final appBackend = ref
+          .read(storageRepositoryProvider)
+          .activeBackendFor(storage);
+      final dirty = tabs
+          .where((t) => t.isDirty)
+          .map((t) => {'path': t.relativePath, 'content': t.content})
+          .toList();
+      if (dirty.isEmpty) {
+        await appBackend.deletePath(_draftsCachePath);
+      } else {
+        await appBackend.writeText(_draftsCachePath, jsonEncode(dirty));
+      }
+    } catch (_) {}
+  }
+
+  /// Restores any unsaved drafts saved before an unclean exit (Safe Mode Restore).
+  Future<int> restoreUnsavedDrafts() async {
+    try {
+      final storage = await ref.read(storageControllerProvider.future);
+      final appBackend = ref
+          .read(storageRepositoryProvider)
+          .activeBackendFor(storage);
+      if (!await appBackend.exists(_draftsCachePath)) return 0;
+      final raw = await appBackend.readText(_draftsCachePath);
+      final decoded = jsonDecode(raw) as List<dynamic>;
+      var restored = 0;
+      for (final item in decoded) {
+        if (item is! Map) continue;
+        final path = item['path'] as String?;
+        final content = item['content'] as String?;
+        if (path == null || content == null) continue;
+        final current = state.valueOrNull ?? const IdeState();
+        final tabs = List<EditorTab>.from(current.openTabs)
+          ..removeWhere((t) => t.relativePath == path);
+        tabs.add(
+          EditorTab(
+            relativePath: path,
+            fileName: p.basename(path),
+            content: content,
+            savedContent: '',
+          ),
+        );
+        state = AsyncData(
+          current.copyWith(openTabs: tabs, activeTabPath: path),
+        );
+        restored++;
+      }
+      return restored;
+    } catch (_) {
+      return 0;
+    }
   }
 
   Future<void> createFile(String relPath) async {
     final current = state.valueOrNull;
-    if (current == null || relPath.trim().isEmpty) return;
-    final storage = await ref.read(storageControllerProvider.future);
-    final backend = ref
-        .read(storageRepositoryProvider)
-        .activeBackendFor(storage);
-    await backend.writeText(_fullPath(current, relPath.trim()), '');
-    await refreshTree();
-    await openFile(relPath.trim());
+    final clean = relPath.replaceAll('\\', '/').trim();
+    if (current == null || clean.isEmpty || _disposed) return;
+    try {
+      final resolved = await _readActiveBackend();
+      await resolved.backend.writeText(_fullPath(current, clean), '');
+      final exists = await resolved.backend.exists(_fullPath(current, clean));
+      if (!exists) {
+        throw StateError('Created file did not appear on disk: $clean');
+      }
+      await onExternalFileChanged(clean);
+      await openFile(clean);
+    } catch (e, st) {
+      if (!_disposed) {
+        ref
+            .read(errorAlertCenterProvider.notifier)
+            .report(
+              category: ErrorCategory.storage,
+              severity: ErrorSeverity.error,
+              title: 'Could not create file',
+              message: e.toString(),
+              technicalDetails: st.toString(),
+              actions: [
+                ErrorRecoveryAction(
+                  label: 'Retry',
+                  isPrimary: true,
+                  onTap: () => createFile(clean),
+                ),
+              ],
+            );
+      }
+    }
   }
 
   Future<void> createFolder(String relPath) async {
     final current = state.valueOrNull;
-    if (current == null || relPath.trim().isEmpty) return;
-    final storage = await ref.read(storageControllerProvider.future);
-    final backend = ref
-        .read(storageRepositoryProvider)
-        .activeBackendFor(storage);
-    await backend.ensureDirectory(_fullPath(current, relPath.trim()));
-    await refreshTree();
+    final clean = relPath.replaceAll('\\', '/').trim();
+    if (current == null || clean.isEmpty || _disposed) return;
+    try {
+      final resolved = await _readActiveBackend();
+      await resolved.backend.ensureDirectory(_fullPath(current, clean));
+      await refreshTree(extraDirs: {clean});
+    } catch (e, st) {
+      if (!_disposed) {
+        ref
+            .read(errorAlertCenterProvider.notifier)
+            .report(
+              category: ErrorCategory.storage,
+              severity: ErrorSeverity.error,
+              title: 'Could not create folder',
+              message: e.toString(),
+              technicalDetails: st.toString(),
+              actions: [
+                ErrorRecoveryAction(
+                  label: 'Retry',
+                  isPrimary: true,
+                  onTap: () => createFolder(clean),
+                ),
+              ],
+            );
+      }
+    }
   }
 
   Future<void> searchProject(String query) async {

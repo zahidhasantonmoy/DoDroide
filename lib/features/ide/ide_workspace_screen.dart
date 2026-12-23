@@ -16,7 +16,8 @@ class IdeWorkspaceScreen extends ConsumerStatefulWidget {
 }
 
 class _IdeWorkspaceScreenState extends ConsumerState<IdeWorkspaceScreen> {
-  String _phonePane = 'files'; // files | editor | diff
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
+  String _phonePane = 'editor'; // editor | diff
   bool _tabletDiff = false;
 
   @override
@@ -35,46 +36,66 @@ class _IdeWorkspaceScreenState extends ConsumerState<IdeWorkspaceScreen> {
     );
 
     if (!isTablet) {
-      return Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: c.surfaceContainerLow,
-              border: Border(bottom: BorderSide(color: c.outlineVariant)),
-            ),
-            child: Row(
-              children: [
-                _PaneChip(
-                  label: 'Files',
-                  selected: _phonePane == 'files',
-                  onTap: () => setState(() => _phonePane = 'files'),
-                ),
-                const SizedBox(width: 6),
-                _PaneChip(
-                  label: 'Editor',
-                  selected: _phonePane == 'editor',
-                  onTap: () => setState(() => _phonePane = 'editor'),
-                ),
-                const SizedBox(width: 6),
-                _PaneChip(
-                  label: diffCount > 0 ? 'Diff ($diffCount)' : 'Diff',
-                  selected: _phonePane == 'diff',
-                  onTap: () => setState(() => _phonePane = 'diff'),
-                ),
-              ],
+      return Scaffold(
+        key: _scaffoldKey,
+        resizeToAvoidBottomInset: true,
+        drawer: Drawer(
+          width: (MediaQuery.sizeOf(context).width * 0.82).clamp(240.0, 320.0),
+          backgroundColor: c.surfaceContainerLow,
+          child: SafeArea(
+            child: FileTreePanel(
+              onFileOpened: () {
+                _scaffoldKey.currentState?.closeDrawer();
+                setState(() => _phonePane = 'editor');
+              },
             ),
           ),
-          Expanded(
-            child: switch (_phonePane) {
-              'files' => FileTreePanel(
-                onFileOpened: () => setState(() => _phonePane = 'editor'),
+        ),
+        body: Column(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: c.surfaceContainerLow,
+                border: Border(bottom: BorderSide(color: c.outlineVariant)),
               ),
-              'diff' => const DiffReviewScreen(),
-              _ => const CodeEditorPanel(),
-            },
-          ),
-        ],
+              child: Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Files drawer',
+                    constraints: const BoxConstraints(
+                      minWidth: 38,
+                      minHeight: 38,
+                    ),
+                    padding: EdgeInsets.zero,
+                    onPressed: () => _scaffoldKey.currentState?.openDrawer(),
+                    icon: Icon(Icons.folder_outlined, color: c.primary),
+                  ),
+                  const SizedBox(width: 4),
+                  _PaneChip(
+                    label: 'Editor',
+                    selected: _phonePane == 'editor',
+                    onTap: () => setState(() => _phonePane = 'editor'),
+                  ),
+                  const SizedBox(width: 6),
+                  _PaneChip(
+                    label: diffCount > 0 ? 'Diff ($diffCount)' : 'Diff',
+                    selected: _phonePane == 'diff',
+                    onTap: () => setState(() => _phonePane = 'diff'),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: _phonePane == 'diff'
+                  ? const DiffReviewScreen()
+                  : CodeEditorPanel(
+                      onOpenFilesDrawer: () =>
+                          _scaffoldKey.currentState?.openDrawer(),
+                    ),
+            ),
+          ],
+        ),
       );
     }
 

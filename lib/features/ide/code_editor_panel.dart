@@ -9,7 +9,9 @@ import 'ide_controller.dart';
 import 'syntax_highlight_controller.dart';
 
 class CodeEditorPanel extends ConsumerStatefulWidget {
-  const CodeEditorPanel({super.key});
+  const CodeEditorPanel({super.key, this.onOpenFilesDrawer});
+
+  final VoidCallback? onOpenFilesDrawer;
 
   @override
   ConsumerState<CodeEditorPanel> createState() => _CodeEditorPanelState();
@@ -18,6 +20,7 @@ class CodeEditorPanel extends ConsumerStatefulWidget {
 class _CodeEditorPanelState extends ConsumerState<CodeEditorPanel> {
   SyntaxHighlightController? _ctrl;
   String? _boundPath;
+  int _lastExternalReloadSeq = 0;
 
   @override
   void dispose() {
@@ -25,16 +28,21 @@ class _CodeEditorPanelState extends ConsumerState<CodeEditorPanel> {
     super.dispose();
   }
 
-  void _syncController(BuildContext context, EditorTab tab) {
+  void _syncController(BuildContext context, EditorTab tab, int reloadSeq) {
     final c = context.cadence;
     if (_ctrl == null) {
       _ctrl = SyntaxHighlightController(text: tab.content, colors: c);
       _boundPath = tab.relativePath;
+      _lastExternalReloadSeq = reloadSeq;
     } else {
       _ctrl!.colors = c;
-      if (_boundPath != tab.relativePath) {
+      if (_boundPath != tab.relativePath ||
+          (reloadSeq != _lastExternalReloadSeq &&
+              !tab.isDirty &&
+              _ctrl!.text != tab.content)) {
         _ctrl!.text = tab.content;
         _boundPath = tab.relativePath;
+        _lastExternalReloadSeq = reloadSeq;
       }
     }
   }
@@ -55,18 +63,29 @@ class _CodeEditorPanelState extends ConsumerState<CodeEditorPanel> {
               padding: const EdgeInsets.all(24),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 420),
-                child: const CadenceStateCard(
+                child: CadenceStateCard(
                   title: 'No file open',
                   description:
-                      'Pick a file from the project tree or press Ctrl+K to jump quickly.',
+                      'Open the files drawer or press Ctrl+K to jump quickly.',
                   icon: Icons.code,
+                  actions: [
+                    if (widget.onOpenFilesDrawer != null)
+                      CadenceButton(
+                        label: 'Open Files',
+                        icon: Icons.folder_open,
+                        onPressed: widget.onOpenFilesDrawer,
+                      ),
+                  ],
                 ),
               ),
             ),
           );
         }
 
-        _syncController(context, tab);
+        final reloadSeq = ref
+            .read(ideControllerProvider.notifier)
+            .externalReloadSeq;
+        _syncController(context, tab, reloadSeq);
         final lineCount = '\n'.allMatches(tab.content).length + 1;
 
         return Column(
@@ -245,7 +264,7 @@ class _CodeEditorPanelState extends ConsumerState<CodeEditorPanel> {
               ),
             ),
 
-            // Line-numbered code editor
+            // Line-numbered code editor (keyboard never covers cursor line)
             Expanded(
               child: RepaintBoundary(
                 child: Container(
@@ -256,6 +275,7 @@ class _CodeEditorPanelState extends ConsumerState<CodeEditorPanel> {
                     readOnly: tab.isLargeFileTruncated,
                     maxLines: null,
                     expands: true,
+                    scrollPadding: const EdgeInsets.only(bottom: 120),
                     textAlignVertical: TextAlignVertical.top,
                     onChanged: (val) => ref
                         .read(ideControllerProvider.notifier)

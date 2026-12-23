@@ -5,6 +5,7 @@ import 'core/i18n/app_localizations.dart';
 import 'core/performance/low_ram_profile.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/cadence_theme.dart';
+import 'features/ide/ide_controller.dart';
 import 'features/setup/app_lock_controller.dart';
 
 class DoDroideApp extends ConsumerStatefulWidget {
@@ -34,6 +35,12 @@ class _DoDroideAppState extends ConsumerState<DoDroideApp>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      // Flush dirty editor tabs immediately so killing the app never loses edits.
+      ref.read(ideControllerProvider.notifier).flushAllDirtyTabs();
+    }
     if (state == AppLifecycleState.paused) {
       final lockState = ref.read(appLockControllerProvider);
       if (lockState.enabled && lockState.hasPin) {
