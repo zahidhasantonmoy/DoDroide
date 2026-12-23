@@ -19,6 +19,7 @@ class ChatScreen extends ConsumerStatefulWidget {
 class _ChatScreenState extends ConsumerState<ChatScreen> {
   final _inputCtrl = TextEditingController();
   final _scrollCtrl = ScrollController();
+  bool _showContextStrip = false;
 
   @override
   void dispose() {
@@ -41,102 +42,45 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
     return Column(
       children: [
-        // Header: Mode Switch + Token Gauge + Undo / Clear
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: c.surfaceContainerLow,
-            border: Border(bottom: BorderSide(color: c.outlineVariant)),
-          ),
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _ModeSwitch(
-                mode: state.mode,
-                onChanged: (m) =>
-                    ref.read(chatControllerProvider.notifier).setMode(m),
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  InkWell(
-                    onTap: () =>
-                        ref.read(chatControllerProvider.notifier).compactNow(),
-                    child: CadenceStatusChip(
-                      label: '${state.tokenUsagePct}% · /compact',
-                      tone: state.tokenUsagePct >= 80
-                          ? CadenceChipTone.warning
-                          : CadenceChipTone.neutral,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  IconButton(
-                    tooltip: 'Undo last edit',
-                    constraints: const BoxConstraints(
-                      minWidth: 44,
-                      minHeight: 44,
-                    ),
-                    onPressed: state.undoCount > 0
-                        ? () => ref
-                              .read(chatControllerProvider.notifier)
-                              .undoLast()
-                        : null,
-                    icon: Icon(Icons.undo, size: 18, color: c.onSurfaceVariant),
-                  ),
-                  IconButton(
-                    tooltip: 'Clear session',
-                    constraints: const BoxConstraints(
-                      minWidth: 44,
-                      minHeight: 44,
-                    ),
-                    onPressed: () => ref
-                        .read(chatControllerProvider.notifier)
-                        .clearSession(),
-                    icon: Icon(
-                      Icons.delete_sweep_outlined,
-                      size: 18,
-                      color: c.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-
-        // Active provider & auto-wait status bar
-        if (state.activeProviderLabel != null || state.switchingStatus != null)
+        // Ultra-thin active provider / switching strip (only shown when active)
+        if (state.switchingStatus != null ||
+            (state.isRunning && state.activeProviderLabel != null))
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
             color: c.surfaceContainer,
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
+            child: Row(
               children: [
                 if (state.activeProviderLabel != null)
-                  CadenceStatusChip(
-                    label: state.activeProviderLabel!,
-                    icon: Icons.hub_outlined,
-                    tone: CadenceChipTone.primary,
+                  Flexible(
+                    child: Text(
+                      state.activeProviderLabel!,
+                      style: CadenceTypography.monoSm.copyWith(
+                        color: c.primary,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                if (state.switchingStatus != null)
-                  CadenceStatusChip(
-                    label: state.switchingStatus!,
-                    icon: Icons.swap_horiz,
-                    tone: CadenceChipTone.warning,
-                  )
-                else if (state.isRunning)
+                if (state.switchingStatus != null) ...[
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      state.switchingStatus!,
+                      style: CadenceTypography.monoSm.copyWith(
+                        color: c.warning,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ] else if (state.isRunning) ...[
+                  const SizedBox(width: 8),
                   Text(
                     'Streaming…',
                     style: CadenceTypography.monoSm.copyWith(
                       color: c.onSurfaceVariant,
                     ),
                   ),
+                ],
               ],
             ),
           ),
@@ -145,7 +89,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         if (state.waitingCooldownText != null)
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             color: c.warningContainer,
             child: Text(
               state.waitingCooldownText!,
@@ -159,7 +103,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         if (state.rateLimitCooldownSec > 0)
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             color: c.warningContainer,
             child: Text(
               'All API keys rate limited · retry in ${state.rateLimitCooldownSec}s',
@@ -169,7 +113,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             ),
           ),
 
-        // Message stream
+        // Message stream (gets maximum vertical space)
         Expanded(
           child: RepaintBoundary(
             child: state.messages.isEmpty
@@ -270,9 +214,98 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             ),
           ),
 
-        // Composer
+        // Collapsible overflow context strip (opened by "⋯" chip)
+        if (_showContextStrip)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: c.surfaceContainer,
+              border: Border(top: BorderSide(color: c.outlineVariant)),
+            ),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                InkWell(
+                  borderRadius: BorderRadius.circular(CadenceSpacing.radiusXs),
+                  onTap: () =>
+                      ref.read(chatControllerProvider.notifier).compactNow(),
+                  child: CadenceStatusChip(
+                    label: '${state.tokenUsagePct}% · /compact',
+                    tone: state.tokenUsagePct >= 80
+                        ? CadenceChipTone.warning
+                        : CadenceChipTone.neutral,
+                  ),
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Undo last edit',
+                      constraints: const BoxConstraints(
+                        minWidth: 36,
+                        minHeight: 36,
+                      ),
+                      padding: EdgeInsets.zero,
+                      onPressed: state.undoCount > 0
+                          ? () => ref
+                                .read(chatControllerProvider.notifier)
+                                .undoLast()
+                          : null,
+                      icon: Icon(
+                        Icons.undo,
+                        size: 18,
+                        color: state.undoCount > 0
+                            ? c.onSurface
+                            : c.onSurfaceVariant,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Redo last edit',
+                      constraints: const BoxConstraints(
+                        minWidth: 36,
+                        minHeight: 36,
+                      ),
+                      padding: EdgeInsets.zero,
+                      onPressed: () =>
+                          ref.read(chatControllerProvider.notifier).redoLast(),
+                      icon: Icon(
+                        Icons.redo,
+                        size: 18,
+                        color: c.onSurfaceVariant,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Clear session',
+                      constraints: const BoxConstraints(
+                        minWidth: 36,
+                        minHeight: 36,
+                      ),
+                      padding: EdgeInsets.zero,
+                      onPressed: () {
+                        setState(() => _showContextStrip = false);
+                        ref
+                            .read(chatControllerProvider.notifier)
+                            .clearSession();
+                      },
+                      icon: Icon(
+                        Icons.delete_sweep_outlined,
+                        size: 18,
+                        color: c.error,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+        // Compact composer bar: [Mode ▾] [TextField] [⋯] [Send/Stop]
         Container(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
           decoration: BoxDecoration(
             color: c.surfaceContainerLow,
             border: Border(top: BorderSide(color: c.outlineVariant)),
@@ -280,6 +313,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
+              _ModeDropdownChip(
+                mode: state.mode,
+                onChanged: (m) =>
+                    ref.read(chatControllerProvider.notifier).setMode(m),
+              ),
+              const SizedBox(width: 6),
               Expanded(
                 child: TextField(
                   controller: _inputCtrl,
@@ -288,24 +327,53 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   textInputAction: TextInputAction.send,
                   onSubmitted: (_) => _send(),
                   decoration: const InputDecoration(
-                    hintText: 'Ask agent, @file, or /command…',
+                    hintText: 'Ask agent, @file, or /cmd…',
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 10,
+                    ),
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 4),
+              IconButton(
+                tooltip: 'Context & actions',
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 38),
+                padding: EdgeInsets.zero,
+                onPressed: () =>
+                    setState(() => _showContextStrip = !_showContextStrip),
+                icon: Icon(
+                  Icons.more_horiz,
+                  size: 20,
+                  color: _showContextStrip ? c.primary : c.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(width: 2),
               if (state.isRunning)
-                CadenceButton(
-                  label: 'Stop',
-                  icon: Icons.stop,
-                  variant: CadenceButtonVariant.destructive,
+                IconButton.filled(
+                  tooltip: 'Stop',
+                  style: IconButton.styleFrom(
+                    backgroundColor: c.error,
+                    foregroundColor: c.onError,
+                    minimumSize: const Size(38, 38),
+                    padding: EdgeInsets.zero,
+                  ),
                   onPressed: () =>
                       ref.read(chatControllerProvider.notifier).stopRun(),
+                  icon: const Icon(Icons.stop, size: 18),
                 )
               else
-                CadenceButton(
-                  label: 'Send',
-                  icon: Icons.send,
+                IconButton.filled(
+                  tooltip: 'Send',
+                  style: IconButton.styleFrom(
+                    backgroundColor: c.primary,
+                    foregroundColor: c.onPrimary,
+                    minimumSize: const Size(38, 38),
+                    padding: EdgeInsets.zero,
+                  ),
                   onPressed: _send,
+                  icon: const Icon(Icons.send, size: 18),
                 ),
             ],
           ),
@@ -315,53 +383,66 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 }
 
-class _ModeSwitch extends StatelessWidget {
-  const _ModeSwitch({required this.mode, required this.onChanged});
+class _ModeDropdownChip extends StatelessWidget {
+  const _ModeDropdownChip({required this.mode, required this.onChanged});
 
   final AgentMode mode;
   final ValueChanged<AgentMode> onChanged;
 
+  static String _labelFor(AgentMode m) => switch (m) {
+    AgentMode.fast => 'Fast',
+    AgentMode.planning => 'Plan',
+    AgentMode.ask => 'Ask',
+  };
+
   @override
   Widget build(BuildContext context) {
     final c = context.cadence;
-    final items = [
-      (AgentMode.fast, 'Fast'),
-      (AgentMode.planning, 'Plan'),
-      (AgentMode.ask, 'Ask'),
-    ];
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: c.surfaceContainer,
-        borderRadius: BorderRadius.circular(CadenceSpacing.radiusSm),
-        border: Border.all(color: c.outlineVariant),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final (m, label) in items)
-            InkWell(
-              onTap: () => onChanged(m),
-              borderRadius: BorderRadius.circular(CadenceSpacing.radiusXs),
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 36),
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: mode == m ? c.primaryContainer : Colors.transparent,
-                  borderRadius: BorderRadius.circular(CadenceSpacing.radiusXs),
-                ),
-                child: Text(
-                  label,
-                  style: CadenceTypography.labelSm.copyWith(
-                    color: mode == m
-                        ? c.onPrimaryContainer
-                        : c.onSurfaceVariant,
-                  ),
-                ),
+    return PopupMenuButton<AgentMode>(
+      tooltip: 'Agent mode',
+      color: c.surfaceContainerHigh,
+      initialValue: mode,
+      onSelected: onChanged,
+      position: PopupMenuPosition.over,
+      itemBuilder: (_) => const [
+        PopupMenuItem(
+          value: AgentMode.fast,
+          child: Text('Fast — read, write & run'),
+        ),
+        PopupMenuItem(
+          value: AgentMode.planning,
+          child: Text('Plan — read-only & phased plan'),
+        ),
+        PopupMenuItem(
+          value: AgentMode.ask,
+          child: Text('Ask — answers only (web_fetch)'),
+        ),
+      ],
+      child: Container(
+        height: 38,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: BoxDecoration(
+          color: c.primaryContainer,
+          borderRadius: BorderRadius.circular(CadenceSpacing.radiusSm),
+          border: Border.all(color: c.primary),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              _labelFor(mode),
+              style: CadenceTypography.labelSm.copyWith(
+                color: c.onPrimaryContainer,
               ),
             ),
-        ],
+            const SizedBox(width: 2),
+            Icon(
+              Icons.keyboard_arrow_down,
+              size: 16,
+              color: c.onPrimaryContainer,
+            ),
+          ],
+        ),
       ),
     );
   }

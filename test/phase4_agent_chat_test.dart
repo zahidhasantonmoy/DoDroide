@@ -288,8 +288,10 @@ void main() {
 
       expect(find.text('Start a new session'), findsOneWidget);
       expect(find.text('Fast'), findsOneWidget);
-      expect(find.text('Plan'), findsOneWidget);
-      expect(find.text('Ask'), findsOneWidget);
+      await tester.tap(find.text('Fast'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Plan — read-only'), findsOneWidget);
+      expect(find.textContaining('Ask — answers only'), findsOneWidget);
     });
 
     testWidgets(
