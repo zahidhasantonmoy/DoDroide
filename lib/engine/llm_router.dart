@@ -64,6 +64,7 @@ class ProviderEndpoint {
     this.tier = 2,
     this.fallbackModels = const [],
     this.supportsTools = true,
+    this.supportsVision = false,
   });
 
   final String name;
@@ -73,6 +74,7 @@ class ProviderEndpoint {
   final int tier;
   final List<String> fallbackModels;
   final bool supportsTools;
+  final bool supportsVision;
 }
 
 /// Never-stop multi-provider OpenAI-compatible router with SSE streaming,
@@ -137,9 +139,22 @@ class LlmRouter {
       throw StateError('No LLM providers configured.');
     }
 
+    final hasImages = messages.any((m) {
+      final c = m['content'];
+      return c is List &&
+          c.any((part) => part is Map && part['type'] == 'image_url');
+    });
+
     // Sticky routing: try lastHealthyProvider first if still enabled & ready
     final ordered = List<ProviderEndpoint>.from(providers);
-    if (lastHealthyProvider != null) {
+    if (hasImages) {
+      ordered.sort((a, b) {
+        if (a.supportsVision != b.supportsVision) {
+          return a.supportsVision ? -1 : 1;
+        }
+        return a.tier.compareTo(b.tier);
+      });
+    } else if (lastHealthyProvider != null) {
       final stickyIdx = ordered.indexWhere(
         (p) => p.name == lastHealthyProvider && !isInCooldown(p.name),
       );

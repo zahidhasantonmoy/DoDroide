@@ -448,6 +448,7 @@ class KeyPoolController extends AsyncNotifier<KeyPoolState> {
           tier: entry.spec.tier,
           fallbackModels: entry.spec.fallbackModels,
           supportsTools: entry.spec.supportsTools,
+          supportsVision: entry.spec.supportsVision,
         ),
       );
     }

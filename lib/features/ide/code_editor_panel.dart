@@ -175,19 +175,58 @@ class _CodeEditorPanelState extends ConsumerState<CodeEditorPanel> {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  TextButton.icon(
-                    onPressed: () {
-                      ref
-                          .read(chatControllerProvider.notifier)
-                          .sendMessage(
-                            'Review and fix any issues in @${tab.relativePath}',
-                          );
-                      context.go('/chat');
+                  PopupMenuButton<String>(
+                    tooltip: 'Ask agent about this file',
+                    color: c.surfaceContainerHigh,
+                    onSelected: (choice) async {
+                      final chat = ref.read(chatControllerProvider.notifier);
+                      if (choice == 'gallery' || choice == 'camera') {
+                        await chat.addImageAttachment(
+                          fromCamera: choice == 'camera',
+                        );
+                        if (!context.mounted) return;
+                        chat.sendMessage(
+                          'Analyze the attached image together with @${tab.relativePath}',
+                        );
+                      } else {
+                        chat.sendMessage(
+                          'Review and fix any issues in @${tab.relativePath}',
+                        );
+                      }
+                      if (context.mounted) context.go('/chat');
                     },
-                    icon: Icon(Icons.auto_fix_high, size: 16, color: c.primary),
-                    label: Text(
-                      'Fix with Agent',
-                      style: TextStyle(color: c.primary),
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(
+                        value: 'text',
+                        child: Text('Ask agent about this file'),
+                      ),
+                      PopupMenuItem(
+                        value: 'gallery',
+                        child: Text('Ask + attach image (Gallery)'),
+                      ),
+                      PopupMenuItem(
+                        value: 'camera',
+                        child: Text('Ask + attach photo (Camera)'),
+                      ),
+                    ],
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 6,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.auto_fix_high, size: 16, color: c.primary),
+                          const SizedBox(width: 4),
+                          Text(
+                            'Ask Agent',
+                            style: CadenceTypography.labelSm.copyWith(
+                              color: c.primary,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                   if (tab.isDirty)

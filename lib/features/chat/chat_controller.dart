@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_alert_center.dart';
@@ -74,16 +75,147 @@ class ChatController extends Notifier<ChatState> {
     );
   }
 
+  Future<void> addFileAttachment() async {
+    try {
+      final pick = await ref.read(safChannelProvider).pickAttachmentFile();
+      if (pick == null || _disposed) return;
+      await addRawAttachment(
+        name: pick.name,
+        mimeType: pick.mimeType,
+        bytes: pick.bytes,
+      );
+    } catch (e) {
+      if (_disposed) return;
+      ref
+          .read(errorAlertCenterProvider.notifier)
+          .report(
+            category: ErrorCategory.storage,
+            severity: ErrorSeverity.error,
+            title: 'Attachment failed',
+            message: e.toString(),
+          );
+    }
+  }
+
+  Future<void> addImageAttachment({bool fromCamera = false}) async {
+    try {
+      final saf = ref.read(safChannelProvider);
+      final pick = fromCamera
+          ? await saf.captureCameraPhoto()
+          : await saf.pickImageFromGallery();
+      if (pick == null || _disposed) return;
+      await addRawAttachment(
+        name: pick.name,
+        mimeType: pick.mimeType,
+        bytes: pick.bytes,
+        forceImage: true,
+      );
+    } catch (e) {
+      if (_disposed) return;
+      ref
+          .read(errorAlertCenterProvider.notifier)
+          .report(
+            category: ErrorCategory.storage,
+            severity: ErrorSeverity.error,
+            title: fromCamera ? 'Camera capture failed' : 'Image pick failed',
+            message: e.toString(),
+          );
+    }
+  }
+
+  Future<void> addRawAttachment({
+    required String name,
+    required String mimeType,
+    required Uint8List bytes,
+    bool forceImage = false,
+  }) async {
+    final isImage =
+        forceImage ||
+        mimeType.toLowerCase().startsWith('image/') ||
+        RegExp(r'\.(png|jpe?g|webp|gif)$', caseSensitive: false).hasMatch(name);
+
+    String? storedRel;
+    try {
+      final storage = await ref.read(storageControllerProvider.future);
+      final backend = ref
+          .read(storageRepositoryProvider)
+          .activeBackendFor(storage);
+      final proj = ref
+          .read(projectsControllerProvider)
+          .valueOrNull
+          ?.activeProject;
+      final prefix = (proj != null && !proj.isExternal) ? '${proj.path}/' : '';
+      final safeName = name.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+      storedRel =
+          '$prefix.codingagent/context/attachments/'
+          '${DateTime.now().millisecondsSinceEpoch}_$safeName';
+      await backend.writeBytes(storedRel, bytes);
+    } catch (_) {
+      // Keep in memory even if project folder isn't initialized yet.
+    }
+
+    if (_disposed) return;
+    String? extractedText;
+    var truncated = false;
+    if (!isImage && _looksTextual(name, mimeType)) {
+      final prepared = ChatAttachment.prepareTextContent(name, bytes);
+      extractedText = prepared.text;
+      truncated = prepared.truncated;
+    }
+
+    final att = ChatAttachment(
+      id: 'att_${DateTime.now().microsecondsSinceEpoch}',
+      name: name,
+      mimeType: mimeType,
+      isImage: isImage,
+      sizeBytes: bytes.length,
+      storedRelativePath: storedRel,
+      bytes: bytes,
+      extractedText: extractedText,
+      wasTruncated: truncated,
+    );
+    state = state.copyWith(
+      pendingAttachments: [...state.pendingAttachments, att],
+    );
+  }
+
+  void removePendingAttachment(String id) {
+    state = state.copyWith(
+      pendingAttachments: state.pendingAttachments
+          .where((a) => a.id != id)
+          .toList(),
+    );
+  }
+
+  bool _looksTextual(String name, String mime) {
+    final m = mime.toLowerCase();
+    if (m.startsWith('text/') ||
+        m.contains('json') ||
+        m.contains('xml') ||
+        m.contains('javascript') ||
+        m.contains('yaml') ||
+        m.contains('csv')) {
+      return true;
+    }
+    return RegExp(
+      r'\.(txt|md|json|ya?ml|toml|xml|csv|log|dart|ts|tsx|js|jsx|py|kt|java|go|rs|c|cpp|h|css|html|sh|sql)$',
+      caseSensitive: false,
+    ).hasMatch(name);
+  }
+
   Future<void> sendMessage(String rawInput) async {
     final input = rawInput.trim();
-    if (input.isEmpty || state.isRunning) return;
+    final pending = List<ChatAttachment>.from(state.pendingAttachments);
+    if ((input.isEmpty && pending.isEmpty) || state.isRunning) return;
 
-    if (input.startsWith('/')) {
+    if (pending.isEmpty && input.startsWith('/')) {
       await _handleSlashCommand(input);
       return;
     }
 
-    _appendMessage(ChatMessageRole.user, input);
+    state = state.copyWith(pendingAttachments: const []);
+    final text = input.isEmpty ? 'Analyze the attached file(s).' : input;
+    _appendMessage(ChatMessageRole.user, text, attachments: pending);
     await _runAgentTurn();
   }
 
@@ -453,6 +585,7 @@ class ChatController extends Notifier<ChatState> {
     String? toolName,
     bool isDenied = false,
     String? actionUrl,
+    List<ChatAttachment> attachments = const [],
   }) {
     _appendMessageWithId(
       _nextId(),
@@ -461,6 +594,7 @@ class ChatController extends Notifier<ChatState> {
       toolName: toolName,
       isDenied: isDenied,
       actionUrl: actionUrl,
+      attachments: attachments,
     );
   }
 
@@ -471,6 +605,7 @@ class ChatController extends Notifier<ChatState> {
     String? toolName,
     bool isDenied = false,
     String? actionUrl,
+    List<ChatAttachment> attachments = const [],
   }) {
     final msg = ChatMessage(
       id: id,
@@ -480,6 +615,7 @@ class ChatController extends Notifier<ChatState> {
       toolName: toolName,
       isDenied: isDenied,
       actionUrl: actionUrl,
+      attachments: attachments,
     );
     final updated = [...state.messages, msg];
     final pct =

@@ -2,13 +2,21 @@ package com.dodroide.app.saf
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Environment
 import android.os.StatFs
 import android.provider.DocumentsContract
+import android.provider.MediaStore
+import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
 import androidx.documentfile.provider.DocumentFile
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,13 +31,20 @@ class SafPlugin(private val activity: Activity) : MethodChannel.MethodCallHandle
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var pendingPickResult: MethodChannel.Result? = null
     private var pendingJsonResult: MethodChannel.Result? = null
+    private var pendingAttachmentResult: MethodChannel.Result? = null
+    private var pendingCameraFile: File? = null
     private var pendingAllowRoot: Boolean = false
 
     companion object {
         const val CHANNEL_NAME = "com.dodroide.app/saf"
         const val REQUEST_CODE_PICK_TREE = 4101
         const val REQUEST_CODE_PICK_JSON = 4102
+        const val REQUEST_CODE_PICK_ATTACHMENT = 4103
+        const val REQUEST_CODE_PICK_IMAGE = 4104
+        const val REQUEST_CODE_CAPTURE_IMAGE = 4105
         private const val MAX_JSON_BYTES = 1024 * 1024 // 1 MB
+        private const val MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024 // 15 MB
+        private const val MAX_IMAGE_DIM = 1600
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -87,10 +102,32 @@ class SafPlugin(private val activity: Activity) : MethodChannel.MethodCallHandle
                 val relativePath = requireArg(call, "relativePath")
                 val bytes = call.argument<ByteArray>("bytes") ?: ByteArray(0)
                 val doc = findOrCreateFile(treeUri, relativePath)
-                activity.contentResolver.openOutputStream(doc.uri, "wt")?.use { out ->
-                    out.write(bytes)
-                    out.flush()
-                } ?: throw IllegalStateException("Unable to open output stream: $relativePath")
+                var written = false
+                var lastErr: Exception? = null
+                for (mode in arrayOf("rwt", "wt", "w")) {
+                    try {
+                        val stream = activity.contentResolver.openOutputStream(doc.uri, mode)
+                            ?: continue
+                        stream.use { out ->
+                            out.write(bytes)
+                            out.flush()
+                        }
+                        written = true
+                        break
+                    } catch (e: Exception) {
+                        lastErr = e
+                    }
+                }
+                if (!written) {
+                    throw lastErr ?: IllegalStateException("Unable to open output stream: $relativePath")
+                }
+                // Verify file is readable and non-null after write.
+                val verifyExists = activity.contentResolver.openInputStream(doc.uri)?.use {
+                    if (bytes.isNotEmpty()) it.read() >= 0 else true
+                } ?: false
+                if (!verifyExists) {
+                    throw IllegalStateException("Post-write verification failed for $relativePath")
+                }
                 true
             }
             "deletePath" -> runIo(result) {
@@ -132,6 +169,56 @@ class SafPlugin(private val activity: Activity) : MethodChannel.MethodCallHandle
                 }
                 activity.startActivityForResult(intent, REQUEST_CODE_PICK_JSON)
             }
+            "pickAttachmentFile" -> {
+                if (pendingAttachmentResult != null) {
+                    result.error("SAF_BUSY", "Attachment picker is already open.", null)
+                    return
+                }
+                pendingAttachmentResult = result
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                }
+                activity.startActivityForResult(intent, REQUEST_CODE_PICK_ATTACHMENT)
+            }
+            "pickImageFromGallery" -> {
+                if (pendingAttachmentResult != null) {
+                    result.error("SAF_BUSY", "Image picker is already open.", null)
+                    return
+                }
+                pendingAttachmentResult = result
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "image/*"
+                }
+                activity.startActivityForResult(intent, REQUEST_CODE_PICK_IMAGE)
+            }
+            "captureCameraPhoto" -> {
+                if (pendingAttachmentResult != null) {
+                    result.error("SAF_BUSY", "Camera capture is already open.", null)
+                    return
+                }
+                try {
+                    val cameraDir = File(activity.cacheDir, "camera").apply { mkdirs() }
+                    val photoFile = File(cameraDir, "capture_${System.currentTimeMillis()}.jpg")
+                    val photoUri = FileProvider.getUriForFile(
+                        activity,
+                        "${activity.packageName}.fileprovider",
+                        photoFile
+                    )
+                    pendingCameraFile = photoFile
+                    pendingAttachmentResult = result
+                    val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+                        putExtra(MediaStore.EXTRA_OUTPUT, photoUri)
+                        addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    activity.startActivityForResult(intent, REQUEST_CODE_CAPTURE_IMAGE)
+                } catch (e: Exception) {
+                    pendingCameraFile = null
+                    pendingAttachmentResult = null
+                    result.error("CAMERA_ERROR", e.message ?: "Could not open camera.", null)
+                }
+            }
             "exists" -> runIo(result) {
                 val treeUri = requireTreeUri(call)
                 val relativePath = call.argument<String>("relativePath") ?: ""
@@ -148,6 +235,55 @@ class SafPlugin(private val activity: Activity) : MethodChannel.MethodCallHandle
     }
 
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        if (requestCode == REQUEST_CODE_PICK_ATTACHMENT || requestCode == REQUEST_CODE_PICK_IMAGE) {
+            val result = pendingAttachmentResult ?: return false
+            pendingAttachmentResult = null
+            if (resultCode != Activity.RESULT_OK || data?.data == null) {
+                result.success(null)
+                return true
+            }
+            val uri = data.data!!
+            val isImagePick = requestCode == REQUEST_CODE_PICK_IMAGE
+            runIo(result) {
+                val (name, rawMime) = queryDisplayNameAndMime(uri)
+                val mime = rawMime ?: inferMimeType(name)
+                val rawBytes = readBoundedBytes(uri, MAX_ATTACHMENT_BYTES)
+                val finalBytes = if (isImagePick || mime.startsWith("image/")) {
+                    downscaleImageIfNeeded(rawBytes)
+                } else {
+                    rawBytes
+                }
+                mapOf(
+                    "name" to name,
+                    "mimeType" to (if (isImagePick || mime.startsWith("image/")) "image/jpeg" else mime),
+                    "bytes" to finalBytes
+                )
+            }
+            return true
+        }
+        if (requestCode == REQUEST_CODE_CAPTURE_IMAGE) {
+            val result = pendingAttachmentResult ?: return false
+            val photoFile = pendingCameraFile
+            pendingAttachmentResult = null
+            pendingCameraFile = null
+            if (resultCode != Activity.RESULT_OK || photoFile == null || !photoFile.exists()) {
+                photoFile?.delete()
+                result.success(null)
+                return true
+            }
+            runIo(result) {
+                val rawBytes = photoFile.readBytes()
+                val name = photoFile.name
+                photoFile.delete()
+                val finalBytes = downscaleImageIfNeeded(rawBytes)
+                mapOf(
+                    "name" to name,
+                    "mimeType" to "image/jpeg",
+                    "bytes" to finalBytes
+                )
+            }
+            return true
+        }
         if (requestCode == REQUEST_CODE_PICK_JSON) {
             val result = pendingJsonResult ?: return false
             pendingJsonResult = null
@@ -212,6 +348,95 @@ class SafPlugin(private val activity: Activity) : MethodChannel.MethodCallHandle
     fun dispose() {
         pendingPickResult = null
         pendingJsonResult = null
+        pendingAttachmentResult = null
+        pendingCameraFile?.delete()
+        pendingCameraFile = null
+    }
+
+    private fun queryDisplayNameAndMime(uri: Uri): Pair<String, String?> {
+        var name = uri.lastPathSegment?.substringAfterLast('/') ?: "attachment"
+        activity.contentResolver.query(
+            uri,
+            arrayOf(OpenableColumns.DISPLAY_NAME),
+            null,
+            null,
+            null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) {
+                    cursor.getString(idx)?.let { if (it.isNotBlank()) name = it }
+                }
+            }
+        }
+        val mime = activity.contentResolver.getType(uri)
+        return name to mime
+    }
+
+    private fun readBoundedBytes(uri: Uri, maxBytes: Int): ByteArray {
+        return activity.contentResolver.openInputStream(uri)?.use { stream ->
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(16 * 1024)
+            var total = 0
+            while (true) {
+                val read = stream.read(buf)
+                if (read <= 0) break
+                total += read
+                if (total > maxBytes) {
+                    throw IllegalStateException("File exceeds ${maxBytes / (1024 * 1024)} MB limit.")
+                }
+                out.write(buf, 0, read)
+            }
+            out.toByteArray()
+        } ?: throw IllegalStateException("Unable to read selected file.")
+    }
+
+    private fun downscaleImageIfNeeded(bytes: ByteArray): ByteArray {
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            val maxEdge = maxOf(bounds.outWidth, bounds.outHeight)
+            if (maxEdge <= 0) return bytes
+            var sample = 1
+            while (maxEdge / sample > MAX_IMAGE_DIM * 2) sample *= 2
+            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+            val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return bytes
+            val scale = if (maxOf(decoded.width, decoded.height) > MAX_IMAGE_DIM) {
+                MAX_IMAGE_DIM.toFloat() / maxOf(decoded.width, decoded.height).toFloat()
+            } else {
+                1f
+            }
+            val finalBmp = if (scale < 1f) {
+                Bitmap.createScaledBitmap(
+                    decoded,
+                    (decoded.width * scale).toInt().coerceAtLeast(1),
+                    (decoded.height * scale).toInt().coerceAtLeast(1),
+                    true
+                )
+            } else {
+                decoded
+            }
+            val out = ByteArrayOutputStream()
+            finalBmp.compress(Bitmap.CompressFormat.JPEG, 85, out)
+            if (finalBmp !== decoded) finalBmp.recycle()
+            decoded.recycle()
+            out.toByteArray()
+        } catch (_: Exception) {
+            bytes
+        }
+    }
+
+    private fun inferMimeType(fileName: String): String {
+        val ext = fileName.substringAfterLast('.', "").lowercase()
+        if (ext.isEmpty()) return "text/plain"
+        val textExts = setOf(
+            "dart", "ts", "tsx", "js", "jsx", "mjs", "cjs", "json", "yaml", "yml",
+            "toml", "md", "txt", "kt", "kts", "java", "py", "rb", "go", "rs", "c",
+            "h", "cpp", "hpp", "css", "scss", "html", "xml", "svg", "sh", "sql", "env",
+            "gitignore", "gradle", "properties", "csv", "log"
+        )
+        if (textExts.contains(ext)) return "text/plain"
+        return MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
     }
 
     private fun isRootStorageDocId(docId: String): Boolean {
@@ -317,7 +542,23 @@ class SafPlugin(private val activity: Activity) : MethodChannel.MethodCallHandle
         val parentDoc = ensureDirDoc(treeUri, parentPath)
         val existing = parentDoc.findFile(fileName)
         if (existing != null && existing.isFile) return existing
-        return parentDoc.createFile("application/octet-stream", fileName)
+        val mime = inferMimeType(fileName)
+        val created = parentDoc.createFile(mime, fileName)
+            ?: parentDoc.createFile("application/octet-stream", fileName)
             ?: throw IllegalStateException("Failed to create file: $fileName")
+        // Some OEM DocumentsProviders append .txt/.bin when creating files; fix name if mutated.
+        if (created.name != fileName) {
+            try {
+                val renamedUri = DocumentsContract.renameDocument(
+                    activity.contentResolver,
+                    created.uri,
+                    fileName
+                )
+                if (renamedUri != null) {
+                    return DocumentFile.fromSingleUri(activity, renamedUri) ?: created
+                }
+            } catch (_: Exception) {}
+        }
+        return created
     }
 }

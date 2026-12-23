@@ -30,9 +30,56 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   void _send() {
     final text = _inputCtrl.text.trim();
-    if (text.isEmpty) return;
+    final hasAttachments = ref
+        .read(chatControllerProvider)
+        .pendingAttachments
+        .isNotEmpty;
+    if (text.isEmpty && !hasAttachments) return;
     _inputCtrl.clear();
     ref.read(chatControllerProvider.notifier).sendMessage(text);
+  }
+
+  void _showAttachSheet() {
+    final c = context.cadence;
+    final notifier = ref.read(chatControllerProvider.notifier);
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surfaceContainerHigh,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: Icon(Icons.insert_drive_file_outlined, color: c.primary),
+              title: const Text('File'),
+              subtitle: const Text('Any file type (text capped at 100 KB)'),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                notifier.addFileAttachment();
+              },
+            ),
+            ListTile(
+              leading: Icon(Icons.photo_library_outlined, color: c.primary),
+              title: const Text('Image from Gallery'),
+              subtitle: const Text('Send screenshot or photo to vision models'),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                notifier.addImageAttachment(fromCamera: false);
+              },
+            ),
+            ListTile(
+              leading: Icon(Icons.camera_alt_outlined, color: c.primary),
+              title: const Text('Image from Camera'),
+              subtitle: const Text('Capture a photo and attach it'),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                notifier.addImageAttachment(fromCamera: true);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -303,7 +350,35 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             ),
           ),
 
-        // Compact composer bar: [Mode ▾] [TextField] [⋯] [Send/Stop]
+        // Pending attachment chips above composer
+        if (state.pendingAttachments.isNotEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: c.surfaceContainer,
+              border: Border(top: BorderSide(color: c.outlineVariant)),
+            ),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final att in state.pendingAttachments)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: _AttachmentChip(
+                        attachment: att,
+                        onRemove: () => ref
+                            .read(chatControllerProvider.notifier)
+                            .removePendingAttachment(att.id),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+
+        // Compact composer bar: [Mode ▾] [Attach] [TextField] [⋯] [Send/Stop]
         Container(
           padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
           decoration: BoxDecoration(
@@ -318,7 +393,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 onChanged: (m) =>
                     ref.read(chatControllerProvider.notifier).setMode(m),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 2),
+              IconButton(
+                tooltip: 'Attach file or image',
+                constraints: const BoxConstraints(minWidth: 34, minHeight: 38),
+                padding: EdgeInsets.zero,
+                onPressed: state.isRunning ? null : _showAttachSheet,
+                icon: Icon(
+                  Icons.attach_file,
+                  size: 19,
+                  color: c.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(width: 2),
               Expanded(
                 child: TextField(
                   controller: _inputCtrl,
@@ -496,6 +583,31 @@ class _MessageBubble extends StatelessWidget {
               ),
               const SizedBox(height: 4),
             ],
+            if (message.attachments.isNotEmpty) ...[
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final att in message.attachments)
+                    att.isImage && att.bytes != null && att.bytes!.isNotEmpty
+                        ? ClipRRect(
+                            borderRadius: BorderRadius.circular(
+                              CadenceSpacing.radiusSm,
+                            ),
+                            child: Image.memory(
+                              att.bytes!,
+                              width: 84,
+                              height: 84,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) =>
+                                  _AttachmentChip(attachment: att),
+                            ),
+                          )
+                        : _AttachmentChip(attachment: att),
+                ],
+              ),
+              const SizedBox(height: 6),
+            ],
             if (message.role == ChatMessageRole.assistant)
               ChatMarkdownView(text: message.text, textColor: fg)
             else
@@ -518,6 +630,76 @@ class _MessageBubble extends StatelessWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _AttachmentChip extends StatelessWidget {
+  const _AttachmentChip({required this.attachment, this.onRemove});
+
+  final ChatAttachment attachment;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.cadence;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      decoration: BoxDecoration(
+        color: c.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(CadenceSpacing.radiusSm),
+        border: Border.all(color: c.outlineVariant),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (attachment.isImage &&
+              attachment.bytes != null &&
+              attachment.bytes!.isNotEmpty)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: Image.memory(
+                attachment.bytes!,
+                width: 28,
+                height: 28,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) =>
+                    Icon(Icons.image_outlined, size: 18, color: c.primary),
+              ),
+            )
+          else
+            Icon(
+              attachment.isImage
+                  ? Icons.image_outlined
+                  : Icons.insert_drive_file_outlined,
+              size: 16,
+              color: c.primary,
+            ),
+          const SizedBox(width: 6),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 120),
+            child: Text(
+              attachment.name,
+              style: CadenceTypography.monoSm.copyWith(color: c.onSurface),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const SizedBox(width: 4),
+          Text(
+            attachment.sizeLabel,
+            style: CadenceTypography.labelSm.copyWith(
+              color: c.onSurfaceVariant,
+            ),
+          ),
+          if (onRemove != null) ...[
+            const SizedBox(width: 2),
+            InkWell(
+              onTap: onRemove,
+              child: Icon(Icons.close, size: 15, color: c.onSurfaceVariant),
+            ),
+          ],
+        ],
       ),
     );
   }

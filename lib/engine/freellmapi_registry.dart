@@ -15,6 +15,7 @@ class PlatformSpec {
     this.fallbackModels = const [],
     this.tier = 2,
     this.supportsTools = true,
+    this.supportsVision = false,
   });
 
   final String platform;
@@ -27,6 +28,7 @@ class PlatformSpec {
   /// 1 = top coding/tool-calling models, 2 = secondary/gateway, 3 = experimental
   final int tier;
   final bool supportsTools;
+  final bool supportsVision;
 }
 
 /// Built-in FreeLLMAPI platform registry covering LLM gateways, search tools,
@@ -44,6 +46,7 @@ class FreeLlmApiRegistry {
       defaultModel: 'gemini-2.5-flash',
       fallbackModels: ['gemini-2.5-pro', 'gemini-2.0-flash'],
       tier: 1,
+      supportsVision: true,
     ),
     PlatformSpec(
       platform: 'openrouter',
@@ -56,6 +59,7 @@ class FreeLlmApiRegistry {
         'meta-llama/llama-3.3-70b-instruct:free',
       ],
       tier: 1,
+      supportsVision: true,
     ),
     PlatformSpec(
       platform: 'groq',

@@ -1,7 +1,77 @@
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import '../../engine/agent_loop.dart';
 
 enum ChatMessageRole { user, assistant, tool, system }
+
+@immutable
+class ChatAttachment {
+  const ChatAttachment({
+    required this.id,
+    required this.name,
+    required this.mimeType,
+    required this.isImage,
+    required this.sizeBytes,
+    this.storedRelativePath,
+    this.bytes,
+    this.extractedText,
+    this.wasTruncated = false,
+  });
+
+  static const int maxInjectedTextBytes = 100 * 1024; // 100 KB cap
+
+  final String id;
+  final String name;
+  final String mimeType;
+  final bool isImage;
+  final int sizeBytes;
+  final String? storedRelativePath;
+  final Uint8List? bytes;
+  final String? extractedText;
+  final bool wasTruncated;
+
+  String get sizeLabel {
+    if (sizeBytes < 1024) return '${sizeBytes}B';
+    if (sizeBytes < 1024 * 1024) {
+      return '${(sizeBytes / 1024).toStringAsFixed(1)}KB';
+    }
+    return '${(sizeBytes / (1024 * 1024)).toStringAsFixed(1)}MB';
+  }
+
+  String? get base64DataUri {
+    if (!isImage || bytes == null || bytes!.isEmpty) return null;
+    final b64 = base64Encode(bytes!);
+    return 'data:$mimeType;base64,$b64';
+  }
+
+  /// Summarizes oversized text files (>100 KB) with head + structural note + tail.
+  static ({String text, bool truncated}) prepareTextContent(
+    String fileName,
+    Uint8List rawBytes,
+  ) {
+    final decoded = utf8.decode(rawBytes, allowMalformed: true);
+    if (rawBytes.length <= maxInjectedTextBytes) {
+      return (text: decoded, truncated: false);
+    }
+    final lines = decoded.split('\n');
+    const headLen = 80 * 1024;
+    const tailLen = 16 * 1024;
+    final head = decoded.length > headLen
+        ? decoded.substring(0, headLen)
+        : decoded;
+    final tail = decoded.length > headLen + tailLen
+        ? decoded.substring(decoded.length - tailLen)
+        : '';
+    final summary =
+        '[FILE TRUNCATED: $fileName is ${(rawBytes.length / 1024).toStringAsFixed(1)} KB '
+        '(${lines.length} lines), exceeding the 100 KB context cap. '
+        'Showing first 80 KB and last 16 KB below.]\n'
+        '$head\n'
+        '\n...[truncated ${((rawBytes.length - maxInjectedTextBytes) / 1024).toStringAsFixed(1)} KB]...\n\n'
+        '$tail';
+    return (text: summary, truncated: true);
+  }
+}
 
 @immutable
 class ChatMessage {
@@ -13,6 +83,7 @@ class ChatMessage {
     this.toolName,
     this.isDenied = false,
     this.actionUrl,
+    this.attachments = const [],
   });
 
   final String id;
@@ -22,11 +93,53 @@ class ChatMessage {
   final String? toolName;
   final bool isDenied;
   final String? actionUrl;
+  final List<ChatAttachment> attachments;
 
-  Map<String, dynamic> toLlmJson() => {
-    'role': role == ChatMessageRole.user ? 'user' : 'assistant',
-    'content': text,
-  };
+  Map<String, dynamic> toLlmJson() {
+    final llmRole = role == ChatMessageRole.user ? 'user' : 'assistant';
+    if (role != ChatMessageRole.user || attachments.isEmpty) {
+      return {'role': llmRole, 'content': text};
+    }
+
+    final textBuf = StringBuffer(text);
+    final imageParts = <Map<String, dynamic>>[];
+
+    for (final att in attachments) {
+      if (att.isImage) {
+        final uri = att.base64DataUri;
+        if (uri != null) {
+          imageParts.add({
+            'type': 'image_url',
+            'image_url': {'url': uri},
+          });
+        }
+      } else if (att.extractedText != null && att.extractedText!.isNotEmpty) {
+        textBuf
+          ..writeln()
+          ..writeln(
+            '--- Attached file: ${att.name} (${att.sizeLabel}'
+            '${att.wasTruncated ? ', summarized' : ''}) ---',
+          )
+          ..writeln(att.extractedText);
+      } else {
+        textBuf
+          ..writeln()
+          ..writeln('--- Attached file: ${att.name} (${att.sizeLabel}) ---');
+      }
+    }
+
+    if (imageParts.isEmpty) {
+      return {'role': llmRole, 'content': textBuf.toString()};
+    }
+
+    return {
+      'role': llmRole,
+      'content': [
+        {'type': 'text', 'text': textBuf.toString()},
+        ...imageParts,
+      ],
+    };
+  }
 }
 
 @immutable
@@ -56,6 +169,7 @@ class ChatState {
     this.activeProviderLabel,
     this.switchingStatus,
     this.waitingCooldownText,
+    this.pendingAttachments = const [],
   });
 
   final String sessionId;
@@ -69,6 +183,7 @@ class ChatState {
   final String? activeProviderLabel;
   final String? switchingStatus;
   final String? waitingCooldownText;
+  final List<ChatAttachment> pendingAttachments;
 
   ChatState copyWith({
     String? sessionId,
@@ -85,6 +200,7 @@ class ChatState {
     bool clearSwitching = false,
     String? waitingCooldownText,
     bool clearWaiting = false,
+    List<ChatAttachment>? pendingAttachments,
   }) {
     return ChatState(
       sessionId: sessionId ?? this.sessionId,
@@ -104,6 +220,7 @@ class ChatState {
       waitingCooldownText: clearWaiting
           ? null
           : (waitingCooldownText ?? this.waitingCooldownText),
+      pendingAttachments: pendingAttachments ?? this.pendingAttachments,
     );
   }
 }
