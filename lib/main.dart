@@ -32,10 +32,11 @@ Future<void> main() async {
             .read(errorAlertCenterProvider.notifier)
             .report(
               category: ErrorCategory.unknown,
-              severity: ErrorSeverity.error,
+              severity: ErrorSeverity.warning,
               title: 'Unexpected UI error',
               message: details.exceptionAsString(),
               technicalDetails: details.stack?.toString(),
+              isFatal: false,
             );
       };
 
@@ -45,10 +46,11 @@ Future<void> main() async {
             .read(errorAlertCenterProvider.notifier)
             .report(
               category: ErrorCategory.unknown,
-              severity: ErrorSeverity.critical,
+              severity: ErrorSeverity.error,
               title: 'Unhandled runtime error',
               message: error.toString(),
               technicalDetails: stack.toString(),
+              isFatal: false,
             );
         return true;
       };
@@ -66,10 +68,11 @@ Future<void> main() async {
           .read(errorAlertCenterProvider.notifier)
           .report(
             category: ErrorCategory.unknown,
-            severity: ErrorSeverity.critical,
+            severity: ErrorSeverity.error,
             title: 'Uncaught zone error',
             message: error.toString(),
             technicalDetails: stack.toString(),
+            isFatal: false,
           );
     },
   );

@@ -44,10 +44,16 @@ class LowRamProfileController extends Notifier<DeviceProfile> {
     'com.dodroide.app/memory_trim',
   );
   StreamSubscription<dynamic>? _trimSub;
+  bool _disposed = false;
 
   @override
   DeviceProfile build() {
-    ref.onDispose(() => _trimSub?.cancel());
+    _disposed = false;
+    ref.onDispose(() {
+      _disposed = true;
+      _trimSub?.cancel();
+      _trimSub = null;
+    });
     return DeviceProfile.fallback();
   }
 
@@ -59,6 +65,7 @@ class LowRamProfileController extends Notifier<DeviceProfile> {
       final raw = await _systemChannel.invokeMapMethod<String, dynamic>(
         'getDeviceProfile',
       );
+      if (_disposed) return;
       if (raw != null) {
         final profile = DeviceProfile(
           isLowRam: (raw['isLowRam'] as bool?) ?? false,
@@ -73,7 +80,9 @@ class LowRamProfileController extends Notifier<DeviceProfile> {
       // Non-fatal on test runners or desktop hosts.
     }
 
+    if (_disposed) return;
     _trimSub ??= _trimChannel.receiveBroadcastStream().listen((_) {
+      if (_disposed) return;
       trimMemoryCaches();
     }, onError: (_) {});
   }

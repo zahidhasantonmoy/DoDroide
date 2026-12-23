@@ -41,6 +41,7 @@ class AppError {
     this.technicalDetails,
     this.actions = const [],
     this.dismissible = true,
+    this.isFatal = false,
   });
 
   final String id;
@@ -53,6 +54,7 @@ class AppError {
   final String? technicalDetails;
   final List<ErrorRecoveryAction> actions;
   final bool dismissible;
+  final bool isFatal;
 
   String toDiagnosticText() {
     final buf = StringBuffer()

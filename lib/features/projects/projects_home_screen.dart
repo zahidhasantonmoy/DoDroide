@@ -449,6 +449,7 @@ class _ProjectCard extends ConsumerWidget {
   void _confirmDelete(BuildContext context, WidgetRef ref, ProjectRecord proj) {
     final c = context.cadence;
     final l10n = AppLocalizations.of(context);
+    final projectsNotifier = ref.read(projectsControllerProvider.notifier);
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -478,9 +479,7 @@ class _ProjectCard extends ConsumerWidget {
             variant: CadenceButtonVariant.secondary,
             onPressed: () async {
               Navigator.of(ctx).pop();
-              await ref
-                  .read(projectsControllerProvider.notifier)
-                  .removeFromList(proj.id);
+              await projectsNotifier.removeFromList(proj.id);
             },
           ),
           if (!proj.isExternal)
@@ -489,9 +488,7 @@ class _ProjectCard extends ConsumerWidget {
               variant: CadenceButtonVariant.destructive,
               onPressed: () async {
                 Navigator.of(ctx).pop();
-                await ref
-                    .read(projectsControllerProvider.notifier)
-                    .deleteProjectWithFiles(proj.id);
+                await projectsNotifier.deleteProjectWithFiles(proj.id);
               },
             ),
         ],

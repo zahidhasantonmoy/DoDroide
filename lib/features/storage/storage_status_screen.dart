@@ -222,6 +222,7 @@ class StorageStatusScreen extends ConsumerWidget {
   void _confirmFastMode(BuildContext context, WidgetRef ref) {
     final c = context.cadence;
     final l10n = AppLocalizations.of(context);
+    final storageNotifier = ref.read(storageControllerProvider.notifier);
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -248,7 +249,7 @@ class StorageStatusScreen extends ConsumerWidget {
             label: l10n.t('enable'),
             onPressed: () {
               Navigator.of(ctx).pop();
-              ref.read(storageControllerProvider.notifier).setFastMode(true);
+              storageNotifier.setFastMode(true);
             },
           ),
         ],

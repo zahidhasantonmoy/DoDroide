@@ -78,23 +78,32 @@ final ptyChannelProvider = Provider<PtyChannel>((ref) => const PtyChannel());
 class TerminalController extends Notifier<TerminalState> {
   StreamSubscription<({String id, String data})>? _outputSub;
   int _seq = 0;
+  bool _disposed = false;
 
   @override
   TerminalState build() {
+    _disposed = false;
     final pty = ref.read(ptyChannelProvider);
     ref.onDispose(() {
+      _disposed = true;
       _outputSub?.cancel();
+      _outputSub = null;
       for (final tab in state.tabs) {
         pty.killSession(tab.id);
       }
     });
-    Future.microtask(_init);
+    Future.microtask(() {
+      if (_disposed) return;
+      _init();
+    });
     return const TerminalState();
   }
 
   Future<void> _init() async {
+    if (_disposed) return;
     final pty = ref.read(ptyChannelProvider);
     _outputSub ??= pty.outputStream.listen((ev) {
+      if (_disposed) return;
       for (final tab in state.tabs) {
         if (tab.id == ev.id) {
           tab.recordOutput(ev.data);
@@ -104,6 +113,7 @@ class TerminalController extends Notifier<TerminalState> {
       }
     });
     final status = await pty.getToolchainStatus();
+    if (_disposed) return;
     state = state.copyWith(toolchain: status);
     if (state.tabs.isEmpty) {
       await openNewTab();

@@ -209,21 +209,22 @@ class _HealthItemCard extends ConsumerWidget {
     };
 
     Future<void> handleAction() async {
+      final engineNotifier = ref.read(engineControllerProvider.notifier);
+      final healthNotifier = ref.read(healthCheckControllerProvider.notifier);
       switch (item.id) {
         case 'storage':
           context.go('/storage');
           return;
         case 'engine':
-          await ref.read(engineControllerProvider.notifier).restartEngine();
+          await engineNotifier.restartEngine();
         case 'router_key':
           context.go('/settings/models');
           return;
         case 'battery':
-          await ref
-              .read(engineControllerProvider.notifier)
-              .requestBatteryOptimizationExemption();
+          await engineNotifier.requestBatteryOptimizationExemption();
       }
-      await ref.read(healthCheckControllerProvider.notifier).runCheck();
+      if (!context.mounted) return;
+      await healthNotifier.runCheck();
     }
 
     return Container(

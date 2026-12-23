@@ -262,6 +262,7 @@ class _FileTreePanelState extends ConsumerState<FileTreePanel> {
 
   void _promptNew(BuildContext context, {required bool isFolder}) {
     final ctrl = TextEditingController();
+    final ideNotifier = ref.read(ideControllerProvider.notifier);
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -284,16 +285,16 @@ class _FileTreePanelState extends ConsumerState<FileTreePanel> {
               Navigator.of(ctx).pop();
               if (name.isEmpty) return;
               if (isFolder) {
-                ref.read(ideControllerProvider.notifier).createFolder(name);
+                ideNotifier.createFolder(name);
               } else {
-                ref.read(ideControllerProvider.notifier).createFile(name);
+                ideNotifier.createFile(name);
               }
             },
             child: const Text('Create'),
           ),
         ],
       ),
-    );
+    ).whenComplete(ctrl.dispose);
   }
 }
 

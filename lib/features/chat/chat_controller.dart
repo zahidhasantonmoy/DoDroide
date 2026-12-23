@@ -28,13 +28,21 @@ class ChatController extends Notifier<ChatState> {
   Completer<bool>? _approvalCompleter;
   SnapshotManager? _snapshotManager;
   int _msgSeq = 0;
+  bool _disposed = false;
 
   @override
   ChatState build() {
+    _disposed = false;
     ref.onDispose(() {
+      _disposed = true;
       _activeLoop?.cancel();
-      _approvalCompleter?.complete(false);
+      final comp = _approvalCompleter;
+      _approvalCompleter = null;
+      if (comp != null && !comp.isCompleted) {
+        comp.complete(false);
+      }
       _router?.dispose();
+      _router = null;
     });
     return const ChatState();
   }
@@ -327,6 +335,7 @@ class ChatController extends Notifier<ChatState> {
           return _approvalCompleter!.future;
         },
         onEvent: (ev) {
+          if (_disposed) return;
           switch (ev.type) {
             case 'provider_active':
               state = state.copyWith(
@@ -398,6 +407,7 @@ class ChatController extends Notifier<ChatState> {
         },
       );
     } on RateLimitExhaustedException catch (rl) {
+      if (_disposed) return;
       state = state.copyWith(
         rateLimitCooldownSec: rl.retryAfterSeconds,
         clearWaiting: true,
@@ -413,6 +423,7 @@ class ChatController extends Notifier<ChatState> {
           );
       _appendMessage(ChatMessageRole.system, rl.toString());
     } catch (e, st) {
+      if (_disposed) return;
       ref
           .read(errorAlertCenterProvider.notifier)
           .report(
@@ -425,12 +436,14 @@ class ChatController extends Notifier<ChatState> {
       _appendMessage(ChatMessageRole.system, 'Error: $e');
     } finally {
       _activeLoop = null;
-      state = state.copyWith(
-        isRunning: false,
-        clearApproval: true,
-        clearWaiting: true,
-        clearSwitching: true,
-      );
+      if (!_disposed) {
+        state = state.copyWith(
+          isRunning: false,
+          clearApproval: true,
+          clearWaiting: true,
+          clearSwitching: true,
+        );
+      }
     }
   }
 

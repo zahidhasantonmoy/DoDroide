@@ -21,6 +21,7 @@ class _DoDroideAppState extends ConsumerState<DoDroideApp>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     Future.microtask(() {
+      if (!mounted) return;
       ref.read(deviceProfileProvider.notifier).initialize();
     });
   }

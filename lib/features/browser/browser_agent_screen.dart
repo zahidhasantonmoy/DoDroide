@@ -73,6 +73,7 @@ class _BrowserAgentScreenState extends ConsumerState<BrowserAgentScreen> {
       ..addJavaScriptChannel(
         'DoDroideApiChannel',
         onMessageReceived: (msg) {
+          if (!mounted) return;
           ref
               .read(browserControllerProvider.notifier)
               .ingestApiJson(msg.message);
@@ -81,6 +82,7 @@ class _BrowserAgentScreenState extends ConsumerState<BrowserAgentScreen> {
       ..setNavigationDelegate(
         NavigationDelegate(
           onPageStarted: (_) {
+            if (!mounted) return;
             ref.read(browserControllerProvider.notifier).setLoading(true);
           },
           onUrlChange: (change) {
@@ -93,20 +95,23 @@ class _BrowserAgentScreenState extends ConsumerState<BrowserAgentScreen> {
             }
           },
           onPageFinished: (url) async {
+            if (!mounted) return;
             final notifier = ref.read(browserControllerProvider.notifier);
             notifier.setLoading(false);
             notifier.syncPageUrl(url);
-            if (mounted && _urlCtrl.text != url) {
+            if (_urlCtrl.text != url) {
               _urlCtrl.text = url;
             }
             if (notifier.shouldInjectApiCapture(url)) {
               await _webCtrl?.runJavaScript(BrowserScripts.apiInterceptorJs);
             }
+            if (!mounted) return;
             if (ref.read(browserControllerProvider).lightMode) {
               await _webCtrl?.runJavaScript(BrowserScripts.lightModeCssJs);
             }
           },
           onNavigationRequest: (req) {
+            if (!mounted) return NavigationDecision.navigate;
             if (!ref
                 .read(browserControllerProvider.notifier)
                 .isUrlAllowed(req.url)) {
@@ -115,6 +120,7 @@ class _BrowserAgentScreenState extends ConsumerState<BrowserAgentScreen> {
             return NavigationDecision.navigate;
           },
           onWebResourceError: (_) {
+            if (!mounted) return;
             ref.read(browserControllerProvider.notifier).setLoading(false);
           },
         ),

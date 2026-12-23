@@ -4,25 +4,41 @@ import 'app_error.dart';
 
 @immutable
 class ErrorAlertState {
-  const ErrorAlertState({this.activeAlert, this.history = const []});
+  const ErrorAlertState({
+    this.activeAlert,
+    this.activeFatalAlert,
+    this.activeToast,
+    this.history = const [],
+  });
 
   final AppError? activeAlert;
+  final AppError? activeFatalAlert;
+  final AppError? activeToast;
   final List<AppError> history;
 
   ErrorAlertState copyWith({
     AppError? activeAlert,
     bool clearActive = false,
+    AppError? activeFatalAlert,
+    bool clearFatal = false,
+    AppError? activeToast,
+    bool clearToast = false,
     List<AppError>? history,
   }) {
     return ErrorAlertState(
       activeAlert: clearActive ? null : (activeAlert ?? this.activeAlert),
+      activeFatalAlert: clearFatal
+          ? null
+          : (activeFatalAlert ?? this.activeFatalAlert),
+      activeToast: clearToast ? null : (activeToast ?? this.activeToast),
       history: history ?? this.history,
     );
   }
 }
 
 /// Centralized Error Alert Center: zero silent failures.
-/// Keeps a bounded history (max 100 entries) and surfaces active alerts with recovery actions.
+/// Keeps a bounded history (max 100 entries).
+/// Fatal alerts trigger the shell banner; non-fatal errors trigger a dismissible snackbar.
 class ErrorAlertCenter extends Notifier<ErrorAlertState> {
   static const int _maxHistory = 100;
   int _counter = 0;
@@ -39,6 +55,7 @@ class ErrorAlertCenter extends Notifier<ErrorAlertState> {
     String? technicalDetails,
     List<ErrorRecoveryAction> actions = const [],
     bool dismissible = true,
+    bool isFatal = false,
   }) {
     _counter++;
     final error = AppError(
@@ -52,6 +69,7 @@ class ErrorAlertCenter extends Notifier<ErrorAlertState> {
       technicalDetails: technicalDetails,
       actions: actions,
       dismissible: dismissible,
+      isFatal: isFatal,
     );
 
     final updatedHistory = [error, ...state.history];
@@ -59,11 +77,24 @@ class ErrorAlertCenter extends Notifier<ErrorAlertState> {
       updatedHistory.removeRange(_maxHistory, updatedHistory.length);
     }
 
-    state = state.copyWith(activeAlert: error, history: updatedHistory);
+    state = state.copyWith(
+      activeAlert: error,
+      activeFatalAlert: isFatal ? error : null,
+      activeToast: isFatal ? null : error,
+      history: updatedHistory,
+    );
   }
 
   void dismissActive() {
-    state = state.copyWith(clearActive: true);
+    state = state.copyWith(
+      clearActive: true,
+      clearFatal: true,
+      clearToast: true,
+    );
+  }
+
+  void dismissToast() {
+    state = state.copyWith(clearToast: true);
   }
 
   void clearHistory() {

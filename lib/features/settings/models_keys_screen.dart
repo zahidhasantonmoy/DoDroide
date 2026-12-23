@@ -545,7 +545,7 @@ class _ModelsKeysScreenState extends ConsumerState<ModelsKeysScreen> {
         ],
       ),
     );
-    if (saved == true) {
+    if (saved == true && mounted) {
       await ref
           .read(keyPoolControllerProvider.notifier)
           .updateOverrides(

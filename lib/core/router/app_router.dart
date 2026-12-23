@@ -21,6 +21,7 @@ import '../../features/storage/storage_status_screen.dart';
 import '../../features/tasks/tasks_backbone_screen.dart';
 import '../../features/terminal/terminal_screen.dart';
 import '../../engine/engine_controller.dart';
+import '../errors/app_error.dart';
 import '../errors/error_alert_center.dart';
 import '../i18n/app_localizations.dart';
 import '../performance/low_ram_profile.dart';
@@ -178,8 +179,61 @@ class _AdaptiveShellState extends ConsumerState<AdaptiveShell> {
   Widget build(BuildContext context) {
     final isTablet =
         MediaQuery.sizeOf(context).width >= AdaptiveShell.tabletBreakpoint;
-    final activeError = ref.watch(
-      errorAlertCenterProvider.select((s) => s.activeAlert),
+    final activeFatalError = ref.watch(
+      errorAlertCenterProvider.select((s) => s.activeFatalAlert),
+    );
+
+    ref.listen<AppError?>(
+      errorAlertCenterProvider.select((s) => s.activeToast),
+      (prev, next) {
+        if (next == null || next.id == prev?.id) return;
+        if (!mounted) return;
+        final messenger = ScaffoldMessenger.maybeOf(context);
+        if (messenger == null) return;
+        final c = context.cadence;
+        final isError =
+            next.severity == ErrorSeverity.error ||
+            next.severity == ErrorSeverity.critical;
+        final retryAction = next.actions.isNotEmpty ? next.actions.first : null;
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              behavior: SnackBarBehavior.floating,
+              backgroundColor: isError
+                  ? c.errorContainer
+                  : c.surfaceContainerHigh,
+              duration: Duration(seconds: retryAction != null ? 6 : 4),
+              content: Text(
+                '${next.title}: ${next.message}',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: CadenceTypography.bodySm.copyWith(
+                  color: isError ? c.onErrorContainer : c.onSurface,
+                ),
+              ),
+              action: retryAction != null
+                  ? SnackBarAction(
+                      label: retryAction.label,
+                      textColor: isError ? c.error : c.primary,
+                      onPressed: retryAction.onTap,
+                    )
+                  : SnackBarAction(
+                      label: 'Dismiss',
+                      textColor: isError ? c.onErrorContainer : c.primary,
+                      onPressed: () {
+                        messenger.hideCurrentSnackBar();
+                        if (mounted) {
+                          ref
+                              .read(errorAlertCenterProvider.notifier)
+                              .dismissToast();
+                        }
+                      },
+                    ),
+            ),
+          );
+        ref.read(errorAlertCenterProvider.notifier).dismissToast();
+      },
     );
 
     return PopScope(
@@ -202,9 +256,9 @@ class _AdaptiveShellState extends ConsumerState<AdaptiveShell> {
               child: Column(
                 children: [
                   _TopBar(isTablet: isTablet),
-                  if (activeError != null)
+                  if (activeFatalError != null)
                     ErrorAlertBanner(
-                      error: activeError,
+                      error: activeFatalError,
                       onDismiss: () => ref
                           .read(errorAlertCenterProvider.notifier)
                           .dismissActive(),
