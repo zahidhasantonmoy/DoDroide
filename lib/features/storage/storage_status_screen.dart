@@ -76,7 +76,9 @@ class StorageStatusScreen extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
                     children: [
                       CadenceStatusChip(
                         label: isFast
@@ -86,7 +88,6 @@ class StorageStatusScreen extends ConsumerWidget {
                             ? CadenceChipTone.warning
                             : CadenceChipTone.primary,
                       ),
-                      const SizedBox(width: 8),
                       if (storage.lastWriteTestOk == true)
                         const CadenceStatusChip(
                           label: 'Writable',

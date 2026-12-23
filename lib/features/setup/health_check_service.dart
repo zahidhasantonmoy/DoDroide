@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/security/secure_key_store.dart';
 import '../../engine/engine_controller.dart';
+import '../../engine/freellmapi_registry.dart';
+import '../../engine/key_pool_store.dart';
 import '../storage/storage_repository.dart';
 import '../terminal/terminal_controller.dart';
 
@@ -164,7 +166,15 @@ class HealthCheckController extends AsyncNotifier<HealthCheckReport> {
 
     final keyStore = ref.read(secureKeyStoreProvider);
     final unifiedKey = await keyStore.readSecret('unified');
-    final hasKey = unifiedKey != null && unifiedKey.trim().isNotEmpty;
+    var hasKey = unifiedKey != null && unifiedKey.trim().isNotEmpty;
+    if (!hasKey) {
+      try {
+        final pool = await ref.read(keyPoolControllerProvider.future);
+        hasKey = pool.entries.any(
+          (e) => e.enabled && e.role == PlatformRole.llm,
+        );
+      } catch (_) {}
+    }
 
     final toolchain = await ref.read(ptyChannelProvider).getToolchainStatus();
     final hasExtras =

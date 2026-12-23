@@ -5,6 +5,7 @@ import '../../core/i18n/app_localizations.dart';
 import '../../core/theme/cadence_theme.dart';
 import '../../core/theme/cadence_typography.dart';
 import '../../core/widgets/cadence_widgets.dart';
+import '../ide/ide_controller.dart';
 import '../storage/storage_models.dart';
 import '../storage/storage_repository.dart';
 import 'new_project_sheet.dart';
@@ -163,9 +164,18 @@ class ProjectsHomeScreen extends ConsumerWidget {
                   CadenceButton(
                     label: l10n.t('safeModeRestore'),
                     icon: Icons.restore,
-                    onPressed: () =>
-                        ref.read(safeModeVisibleProvider.notifier).state =
-                            false,
+                    onPressed: () async {
+                      final safeNotifier = ref.read(
+                        safeModeVisibleProvider.notifier,
+                      );
+                      final restored = await ref
+                          .read(ideControllerProvider.notifier)
+                          .restoreUnsavedDrafts();
+                      safeNotifier.state = false;
+                      if (restored > 0 && context.mounted) {
+                        context.go('/workspace');
+                      }
+                    },
                   ),
                 ],
               ),

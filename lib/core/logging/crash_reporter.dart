@@ -59,6 +59,25 @@ class CrashReporter {
     await clearSafeModeFlag();
   }
 
+  /// Marks the running sentinel clean when backgrounded or active when resumed.
+  static Future<void> setSentinelActive(bool active) async {
+    if (kDebugMode) return;
+    try {
+      final dir = await getApplicationSupportDirectory();
+      final cacheDir = Directory(p.join(dir.path, 'DoDroide', 'app', 'cache'));
+      final sentinel = File(p.join(cacheDir.path, '.running_sentinel'));
+      if (active) {
+        if (!await cacheDir.exists()) await cacheDir.create(recursive: true);
+        await sentinel.writeAsString(
+          DateTime.now().toIso8601String(),
+          flush: true,
+        );
+      } else if (await sentinel.exists()) {
+        await sentinel.delete();
+      }
+    } catch (_) {}
+  }
+
   Future<void> recordError(
     Object error,
     StackTrace stack, {

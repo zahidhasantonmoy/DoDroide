@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/errors/app_error.dart';
+import '../../core/errors/error_alert_center.dart';
 import '../../core/theme/cadence_theme.dart';
 import '../../core/theme/cadence_typography.dart';
 import '../../core/widgets/cadence_widgets.dart';
@@ -415,7 +417,16 @@ class _TasksBackboneScreenState extends ConsumerState<TasksBackboneScreen> {
                                 chargingOnly: _chargingOnly,
                               );
                           _schedTitleCtrl.clear();
-                        } catch (_) {}
+                        } catch (e) {
+                          ref
+                              .read(errorAlertCenterProvider.notifier)
+                              .report(
+                                category: ErrorCategory.unknown,
+                                severity: ErrorSeverity.warning,
+                                title: 'Invalid schedule',
+                                message: e.toString(),
+                              );
+                        }
                       },
                     ),
                   ),

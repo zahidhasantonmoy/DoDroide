@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/i18n/app_localizations.dart';
+import 'core/logging/crash_reporter.dart';
 import 'core/performance/low_ram_profile.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/cadence_theme.dart';
@@ -40,6 +41,7 @@ class _DoDroideAppState extends ConsumerState<DoDroideApp>
         state == AppLifecycleState.detached) {
       // Flush dirty editor tabs immediately so killing the app never loses edits.
       ref.read(ideControllerProvider.notifier).flushAllDirtyTabs();
+      CrashReporter.setSentinelActive(false);
     }
     if (state == AppLifecycleState.paused) {
       final lockState = ref.read(appLockControllerProvider);
@@ -47,6 +49,7 @@ class _DoDroideAppState extends ConsumerState<DoDroideApp>
         ref.read(appLockControllerProvider.notifier).lock();
       }
     } else if (state == AppLifecycleState.resumed) {
+      CrashReporter.setSentinelActive(true);
       final lockState = ref.read(appLockControllerProvider);
       if (lockState.enabled && lockState.isLocked) {
         ref.read(routerProvider).go('/lock');

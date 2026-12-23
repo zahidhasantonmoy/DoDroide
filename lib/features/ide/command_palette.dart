@@ -72,6 +72,18 @@ class _CommandPaletteDialogState extends ConsumerState<CommandPaletteDialog> {
         onExecute: () => context.go('/browser'),
       ),
       PaletteCommand(
+        label: 'Go to GitHub',
+        category: 'Navigate',
+        icon: Icons.account_tree_outlined,
+        onExecute: () => context.go('/github'),
+      ),
+      PaletteCommand(
+        label: 'Go to Plans & Build',
+        category: 'Navigate',
+        icon: Icons.checklist_outlined,
+        onExecute: () => context.go('/plan'),
+      ),
+      PaletteCommand(
         label: 'Go to Tasks & Scheduler',
         category: 'Navigate',
         icon: Icons.schedule,
@@ -142,7 +154,7 @@ class _CommandPaletteDialogState extends ConsumerState<CommandPaletteDialog> {
         side: BorderSide(color: c.outline),
       ),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520, maxHeight: 460),
+        constraints: const BoxConstraints(maxWidth: 520, maxHeight: 560),
         child: Column(
           children: [
             Padding(
