@@ -66,7 +66,7 @@ void main() {
       );
       expect(
         AdaptiveShell.resolveParentRoute('/browser', isTablet: false),
-        '/more',
+        '/projects',
       );
       expect(
         AdaptiveShell.resolveParentRoute('/more', isTablet: false),

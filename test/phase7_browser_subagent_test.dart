@@ -215,10 +215,10 @@ void main() {
         await tester.pump();
         await tester.pumpAndSettle();
 
-        // Navigate via More -> Browser
+        // Navigate via More -> Browser (or bottom nav Browser tab)
         await tester.tap(find.text('More'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Browser'));
+        await tester.tap(find.text('Browser').first);
         await tester.pumpAndSettle();
 
         expect(find.text('https://www.google.com'), findsOneWidget);

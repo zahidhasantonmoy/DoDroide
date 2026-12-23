@@ -5,10 +5,12 @@ import 'package:go_router/go_router.dart';
 import '../../features/browser/browser_agent_screen.dart';
 import '../../features/chat/chat_screen.dart';
 import '../../features/config/config_editor_screen.dart';
+import '../../features/github/github_screen.dart';
 import '../../features/ide/command_palette.dart';
 import '../../features/ide/diff_review_screen.dart';
 import '../../features/ide/ide_workspace_screen.dart';
 import '../../features/more/more_screen.dart';
+import '../../features/plan/plan_screen.dart';
 import '../../features/projects/projects_home_screen.dart';
 import '../../features/settings/general_settings_screen.dart';
 import '../../features/settings/models_keys_screen.dart';
@@ -74,6 +76,14 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => const BrowserAgentScreen(),
           ),
           GoRoute(
+            path: '/github',
+            builder: (context, state) => const GitHubScreen(),
+          ),
+          GoRoute(
+            path: '/plan',
+            builder: (context, state) => const PlanScreen(),
+          ),
+          GoRoute(
             path: '/tasks',
             builder: (context, state) => const TasksBackboneScreen(),
           ),
@@ -127,9 +137,10 @@ class AdaptiveShell extends ConsumerStatefulWidget {
     if (location == '/diff') return '/workspace';
     if (!isTablet &&
         (location == '/settings' ||
-            location == '/browser' ||
             location == '/tasks' ||
-            location == '/storage')) {
+            location == '/storage' ||
+            location == '/github' ||
+            location == '/plan')) {
       return '/more';
     }
     return '/projects';
@@ -420,6 +431,7 @@ class _TabletRail extends StatelessWidget {
       ('/chat', Icons.smart_toy_outlined, l10n.t('navChat')),
       ('/terminal', Icons.terminal, l10n.t('navTerminal')),
       ('/browser', Icons.public, l10n.t('navBrowser')),
+      ('/github', Icons.account_tree_outlined, 'GitHub'),
       ('/tasks', Icons.schedule, l10n.t('navTasks')),
       ('/settings', Icons.settings_outlined, l10n.t('navSettings')),
     ];
@@ -518,54 +530,129 @@ class _PhoneBottomNav extends StatelessWidget {
 
   final String location;
 
-  int _selectedIndexFor(String path) {
-    if (path == '/projects') return 0;
-    if (path == '/chat') return 1;
-    if (path == '/workspace' || path == '/diff') return 2;
-    if (path == '/terminal') return 3;
-    return 4; // /more, /settings*, /browser, /tasks, /storage
-  }
-
   @override
   Widget build(BuildContext context) {
     final c = context.cadence;
     final l10n = AppLocalizations.of(context);
-    const routes = ['/projects', '/chat', '/workspace', '/terminal', '/more'];
-    final currentIndex = _selectedIndexFor(location);
+    final isVeryNarrow = MediaQuery.sizeOf(context).width < 360;
+
+    final routes = isVeryNarrow
+        ? const ['/projects', '/chat', '/workspace', '/browser', '/more']
+        : const [
+            '/projects',
+            '/chat',
+            '/workspace',
+            '/terminal',
+            '/browser',
+            '/more',
+          ];
+
+    int currentIndex;
+    if (isVeryNarrow) {
+      if (location == '/projects') {
+        currentIndex = 0;
+      } else if (location == '/chat') {
+        currentIndex = 1;
+      } else if (location == '/workspace' ||
+          location == '/diff' ||
+          location == '/terminal') {
+        currentIndex = 2;
+      } else if (location == '/browser') {
+        currentIndex = 3;
+      } else {
+        currentIndex = 4;
+      }
+    } else {
+      if (location == '/projects') {
+        currentIndex = 0;
+      } else if (location == '/chat') {
+        currentIndex = 1;
+      } else if (location == '/workspace' || location == '/diff') {
+        currentIndex = 2;
+      } else if (location == '/terminal') {
+        currentIndex = 3;
+      } else if (location == '/browser') {
+        currentIndex = 4;
+      } else {
+        currentIndex = 5;
+      }
+    }
+
+    final destinations = isVeryNarrow
+        ? [
+            NavigationDestination(
+              icon: const Icon(Icons.folder_outlined, size: 20),
+              label: l10n.t('navProjects'),
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.smart_toy_outlined, size: 20),
+              label: l10n.t('navChat'),
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.developer_mode, size: 20),
+              label: 'Work',
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.public, size: 20),
+              label: l10n.t('navBrowser'),
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.more_horiz, size: 20),
+              label: l10n.t('navMore'),
+            ),
+          ]
+        : [
+            NavigationDestination(
+              icon: const Icon(Icons.folder_outlined, size: 20),
+              label: l10n.t('navProjects'),
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.smart_toy_outlined, size: 20),
+              label: l10n.t('navChat'),
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.code, size: 20),
+              label: l10n.t('navCode'),
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.terminal, size: 20),
+              label: l10n.t('navTerminal'),
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.public, size: 20),
+              label: l10n.t('navBrowser'),
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.more_horiz, size: 20),
+              label: l10n.t('navMore'),
+            ),
+          ];
 
     return Container(
       decoration: BoxDecoration(
         color: c.surfaceContainerLow,
         border: Border(top: BorderSide(color: c.outlineVariant, width: 1)),
       ),
-      child: NavigationBar(
-        backgroundColor: c.surfaceContainerLow,
-        elevation: 0,
-        indicatorColor: c.primaryContainer,
-        selectedIndex: currentIndex,
-        onDestinationSelected: (idx) => context.go(routes[idx]),
-        destinations: [
-          NavigationDestination(
-            icon: const Icon(Icons.folder_outlined),
-            label: l10n.t('navProjects'),
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.smart_toy_outlined),
-            label: l10n.t('navChat'),
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.code),
-            label: l10n.t('navCode'),
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.terminal),
-            label: l10n.t('navTerminal'),
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.more_horiz),
-            label: l10n.t('navMore'),
-          ),
-        ],
+      child: NavigationBarTheme(
+        data: NavigationBarThemeData(
+          height: 62,
+          labelTextStyle: WidgetStateProperty.resolveWith((states) {
+            final selected = states.contains(WidgetState.selected);
+            return CadenceTypography.labelSm.copyWith(
+              fontSize: 10.5,
+              color: selected ? c.onSurface : c.onSurfaceVariant,
+            );
+          }),
+        ),
+        child: NavigationBar(
+          backgroundColor: c.surfaceContainerLow,
+          elevation: 0,
+          indicatorColor: c.primaryContainer,
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+          selectedIndex: currentIndex,
+          onDestinationSelected: (idx) => context.go(routes[idx]),
+          destinations: destinations,
+        ),
       ),
     );
   }
