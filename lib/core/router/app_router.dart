@@ -297,16 +297,29 @@ class _TopBar extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final isLowRam = ref.watch(deviceProfileProvider.select((p) => p.isLowRam));
     final themeMode = ref.watch(themeModeProvider);
-    final hasErrors = ref.watch(
-      errorAlertCenterProvider.select((s) => s.history.isNotEmpty),
-    );
-    final engineState = ref.watch(engineControllerProvider).valueOrNull;
-    final chipTone = hasErrors
-        ? CadenceChipTone.error
-        : (engineState?.health == EngineHealth.healthy
-              ? CadenceChipTone.success
-              : CadenceChipTone.neutral);
-    final chipPort = engineState?.port ?? 4096;
+    final engineAsync = ref.watch(engineControllerProvider);
+    final engineState = engineAsync.valueOrNull;
+    final (chipLabel, chipTone, chipTarget) = switch (engineState?.health) {
+      EngineHealth.healthy => (
+        isTablet ? 'Engine · :${engineState!.port}' : 'Engine',
+        CadenceChipTone.success,
+        '/tasks',
+      ),
+      EngineHealth.starting || EngineHealth.restarting => (
+        'Starting…',
+        CadenceChipTone.warning,
+        '/settings/health',
+      ),
+      EngineHealth.offline => (
+        'Engine off',
+        CadenceChipTone.error,
+        '/settings/health',
+      ),
+      null =>
+        engineAsync.hasError
+            ? ('Engine off', CadenceChipTone.error, '/settings/health')
+            : ('Starting…', CadenceChipTone.warning, '/settings/health'),
+    };
 
     return Container(
       height: 56,
@@ -358,10 +371,10 @@ class _TopBar extends ConsumerWidget {
             icon: Icon(Icons.search, size: 20, color: c.onSurfaceVariant),
           ),
           GestureDetector(
-            onTap: () => context.go('/tasks'),
+            onTap: () => context.go(chipTarget),
             onLongPress: () => context.go('/settings/health'),
             child: CadenceStatusChip(
-              label: isTablet ? '127.0.0.1:$chipPort' : '$chipPort',
+              label: chipLabel,
               icon: Icons.circle,
               tone: chipTone,
             ),

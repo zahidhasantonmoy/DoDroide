@@ -2,8 +2,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
-import '../core/errors/app_error.dart';
-import '../core/errors/error_alert_center.dart';
 import '../features/projects/projects_controller.dart';
 import '../features/storage/storage_repository.dart';
 import '../platform/background_channel.dart';
@@ -71,15 +69,26 @@ final backgroundChannelProvider = Provider<BackgroundChannel>(
   (ref) => const BackgroundChannel(),
 );
 
+/// Configurable background health-check interval (defaults to 15s).
+final engineWatchdogIntervalProvider = Provider<Duration>(
+  (ref) => const Duration(seconds: 15),
+);
+
 class EngineController extends AsyncNotifier<EngineState> {
   EngineServer? _server;
   Timer? _watchdogTimer;
   StreamSubscription<Map<String, dynamic>>? _eventSub;
   int _consecutiveFailures = 0;
+  bool _disposed = false;
+  bool _checking = false;
 
   @override
   Future<EngineState> build() async {
-    ref.onDispose(_disposeResources);
+    _disposed = false;
+    ref.onDispose(() {
+      _disposed = true;
+      _disposeResources();
+    });
     return _bootEngine();
   }
 
@@ -107,8 +116,14 @@ class EngineController extends AsyncNotifier<EngineState> {
     );
 
     final boundPort = await server.start();
+    if (_disposed) {
+      await server.dispose();
+      throw StateError('EngineController disposed during boot');
+    }
     _server = server;
-    _eventSub = server.events.listen((_) => _syncQueueFromServer());
+    _eventSub = server.events.listen((_) {
+      if (!_disposed) _syncQueueFromServer();
+    });
 
     final ignoringBattery = await bg.isIgnoringBatteryOptimizations();
     await bg.startService(
@@ -123,7 +138,9 @@ class EngineController extends AsyncNotifier<EngineState> {
     final schedules = await _loadSchedulesSafe();
     final incomplete = await _scanIncompleteRunsSafe();
 
-    _startWatchdog(boundPort, auth.token);
+    if (!_disposed) {
+      _startWatchdog(boundPort, auth.token);
+    }
     return EngineState(
       health: EngineHealth.healthy,
       port: boundPort,
@@ -134,45 +151,97 @@ class EngineController extends AsyncNotifier<EngineState> {
     );
   }
 
+  Future<bool> _pingHealth(int port, String token) async {
+    try {
+      final resp = await http
+          .get(
+            Uri.parse('http://127.0.0.1:$port/health'),
+            headers: {'X-DoDroide-Token': token},
+          )
+          .timeout(const Duration(seconds: 3));
+      return resp.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
   void _startWatchdog(int port, String token) {
     _watchdogTimer?.cancel();
-    _watchdogTimer = Timer.periodic(const Duration(seconds: 30), (_) async {
-      try {
-        final resp = await http
-            .get(
-              Uri.parse('http://127.0.0.1:$port/health'),
-              headers: {'X-DoDroide-Token': token},
-            )
-            .timeout(const Duration(seconds: 4));
-        if (resp.statusCode == 200) {
-          _consecutiveFailures = 0;
-          final current = state.valueOrNull;
-          if (current != null && current.health != EngineHealth.healthy) {
-            state = AsyncData(current.copyWith(health: EngineHealth.healthy));
-          }
-          return;
-        }
-      } catch (_) {}
-
-      _consecutiveFailures++;
-      if (_consecutiveFailures >= 2) {
-        _consecutiveFailures = 0;
-        ref
-            .read(errorAlertCenterProvider.notifier)
-            .report(
-              category: ErrorCategory.engine,
-              severity: ErrorSeverity.warning,
-              title: 'Engine watchdog restarting',
-              message:
-                  'Local server did not respond to health ping. Restarting embedded engine…',
-              code: 'WATCHDOG_RESTART',
-            );
-        await restartEngine();
-      }
+    final interval = ref.read(engineWatchdogIntervalProvider);
+    _watchdogTimer = Timer.periodic(interval, (_) async {
+      await _checkHealthAndRecover(port, token);
     });
   }
 
+  Future<void> _checkHealthAndRecover(int port, String token) async {
+    if (_disposed || _checking) return;
+    _checking = true;
+    try {
+      final ok = await _pingHealth(port, token);
+      if (_disposed) return;
+
+      final current = state.valueOrNull;
+      if (ok) {
+        _consecutiveFailures = 0;
+        if (current != null && current.health != EngineHealth.healthy) {
+          state = AsyncData(current.copyWith(health: EngineHealth.healthy));
+        }
+        return;
+      }
+
+      // First ping failed: show amber "Starting…" while retrying with backoff.
+      _consecutiveFailures++;
+      if (current != null && current.health != EngineHealth.starting) {
+        state = AsyncData(current.copyWith(health: EngineHealth.starting));
+      }
+
+      final backoffMs = _consecutiveFailures == 1 ? 500 : 1200;
+      await Future<void>.delayed(Duration(milliseconds: backoffMs));
+      if (_disposed) return;
+
+      // Re-check in case an external/restarted engine is already up.
+      final retryOk = await _pingHealth(port, token);
+      if (_disposed) return;
+      if (retryOk) {
+        _consecutiveFailures = 0;
+        final latest = state.valueOrNull;
+        if (latest != null) {
+          state = AsyncData(latest.copyWith(health: EngineHealth.healthy));
+        }
+        return;
+      }
+
+      // Retry failed: transition to red "Engine off", then keep auto-retrying
+      // every watchdog interval until recovery succeeds.
+      final latest = state.valueOrNull;
+      if (latest != null) {
+        state = AsyncData(latest.copyWith(health: EngineHealth.offline));
+      }
+      if (_consecutiveFailures >= 2) {
+        await restartEngine();
+      }
+    } finally {
+      _checking = false;
+    }
+  }
+
+  /// Explicitly checks engine health right now (used by Health Check & tests).
+  Future<void> checkHealthNow() async {
+    final current = state.valueOrNull;
+    if (current == null || _disposed) return;
+    await _checkHealthAndRecover(current.port, current.authToken);
+  }
+
+  /// Stops the underlying HTTP server without cancelling the watchdog (simulates kill/crash).
+  Future<void> stopServerForRecoveryTest() async {
+    final srv = _server;
+    if (srv != null) {
+      await srv.stop();
+    }
+  }
+
   void _syncQueueFromServer() {
+    if (_disposed) return;
     final current = state.valueOrNull;
     final srv = _server;
     if (current == null || srv == null) return;
@@ -180,12 +249,24 @@ class EngineController extends AsyncNotifier<EngineState> {
   }
 
   Future<void> restartEngine() async {
+    if (_disposed) return;
     final current = state.valueOrNull;
     if (current != null) {
-      state = AsyncData(current.copyWith(health: EngineHealth.restarting));
+      state = AsyncData(current.copyWith(health: EngineHealth.starting));
     }
     _disposeResources();
-    state = AsyncData(await _bootEngine());
+    try {
+      final booted = await _bootEngine();
+      if (!_disposed) {
+        _consecutiveFailures = 0;
+        state = AsyncData(booted);
+      }
+    } catch (e) {
+      if (!_disposed && current != null) {
+        state = AsyncData(current.copyWith(health: EngineHealth.offline));
+        _startWatchdog(current.port, current.authToken);
+      }
+    }
   }
 
   Future<void> enqueueTask({
