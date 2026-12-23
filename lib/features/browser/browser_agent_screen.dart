@@ -3,13 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:webview_flutter/webview_flutter.dart';
-import 'package:webview_flutter_android/webview_flutter_android.dart';
 import '../../core/theme/cadence_theme.dart';
 import '../../core/theme/cadence_typography.dart';
 import '../../core/widgets/cadence_widgets.dart';
 import 'browser_controller.dart';
+import 'browser_engine.dart';
 import 'browser_models.dart';
-import 'browser_scripts.dart';
 
 class BrowserAgentScreen extends ConsumerStatefulWidget {
   const BrowserAgentScreen({super.key});
@@ -19,15 +18,7 @@ class BrowserAgentScreen extends ConsumerStatefulWidget {
 }
 
 class _BrowserAgentScreenState extends ConsumerState<BrowserAgentScreen> {
-  static const String _mobileChromeUa =
-      'Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 '
-      '(KHTML, like Gecko) Chrome/131.0.6778.135 Mobile Safari/537.36';
-  static const String _desktopChromeUa =
-      'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 '
-      '(KHTML, like Gecko) Chrome/131.0.6778.135 Safari/537.36';
-
   final _urlCtrl = TextEditingController(text: 'https://example.com');
-  WebViewController? _webCtrl;
   String _phoneTab = 'preview'; // preview | actions | apis
   String _rightTab = 'apis'; // actions | apis
   String? _exportStatus;
@@ -37,18 +28,17 @@ class _BrowserAgentScreenState extends ConsumerState<BrowserAgentScreen> {
   bool get _supportsNativeWebView =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
+  WebViewController? get _webCtrl => _supportsNativeWebView
+      ? ref.read(browserEngineProvider).controller
+      : null;
+
   @override
   void initState() {
     super.initState();
     final current = ref.read(browserControllerProvider).currentUrl;
     if (current.isNotEmpty) {
       _urlCtrl.text = current;
-      if (_supportsNativeWebView) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted) return;
-          _loadUrlInWebView(current);
-        });
-      }
+      _lastLoadedUrl = current;
     }
   }
 
@@ -58,89 +48,8 @@ class _BrowserAgentScreenState extends ConsumerState<BrowserAgentScreen> {
     super.dispose();
   }
 
-  void _ensureWebView() {
-    if (!_supportsNativeWebView || _webCtrl != null) return;
-    final state = ref.read(browserControllerProvider);
-    late final WebViewController ctrl;
-    try {
-      ctrl = WebViewController();
-    } catch (_) {
-      return; // No WebViewPlatform registered (e.g. headless widget tests).
-    }
-    ctrl
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setUserAgent(state.desktopMode ? _desktopChromeUa : _mobileChromeUa)
-      ..addJavaScriptChannel(
-        'DoDroideApiChannel',
-        onMessageReceived: (msg) {
-          if (!mounted) return;
-          ref
-              .read(browserControllerProvider.notifier)
-              .ingestApiJson(msg.message);
-        },
-      )
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onPageStarted: (_) {
-            if (!mounted) return;
-            ref.read(browserControllerProvider.notifier).setLoading(true);
-          },
-          onUrlChange: (change) {
-            final url = change.url;
-            if (url != null && url.isNotEmpty && mounted) {
-              if (_urlCtrl.text != url) {
-                _urlCtrl.text = url;
-              }
-              ref.read(browserControllerProvider.notifier).syncPageUrl(url);
-            }
-          },
-          onPageFinished: (url) async {
-            if (!mounted) return;
-            final notifier = ref.read(browserControllerProvider.notifier);
-            notifier.setLoading(false);
-            notifier.syncPageUrl(url);
-            if (_urlCtrl.text != url) {
-              _urlCtrl.text = url;
-            }
-            if (notifier.shouldInjectApiCapture(url)) {
-              await _webCtrl?.runJavaScript(BrowserScripts.apiInterceptorJs);
-            }
-            if (!mounted) return;
-            if (ref.read(browserControllerProvider).lightMode) {
-              await _webCtrl?.runJavaScript(BrowserScripts.lightModeCssJs);
-            }
-          },
-          onNavigationRequest: (req) {
-            if (!mounted) return NavigationDecision.navigate;
-            if (!ref
-                .read(browserControllerProvider.notifier)
-                .isUrlAllowed(req.url)) {
-              return NavigationDecision.prevent;
-            }
-            return NavigationDecision.navigate;
-          },
-          onWebResourceError: (_) {
-            if (!mounted) return;
-            ref.read(browserControllerProvider.notifier).setLoading(false);
-          },
-        ),
-      );
-
-    final platformCtrl = ctrl.platform;
-    if (platformCtrl is AndroidWebViewController) {
-      platformCtrl.setMediaPlaybackRequiresUserGesture(false);
-      final cookieManager = AndroidWebViewCookieManager(
-        const PlatformWebViewCookieManagerCreationParams(),
-      );
-      cookieManager.setAcceptThirdPartyCookies(platformCtrl, true);
-    }
-
-    _webCtrl = ctrl;
-  }
-
   void _loadUrlInWebView(String url) {
     if (!_supportsNativeWebView) return;
-    _ensureWebView();
     if (_lastLoadedUrl == url) return;
     _lastLoadedUrl = url;
     _webCtrl?.loadRequest(Uri.parse(url));
@@ -154,7 +63,6 @@ class _BrowserAgentScreenState extends ConsumerState<BrowserAgentScreen> {
     if (_supportsNativeWebView) {
       final url = notifier.normalizeUrl(raw);
       _lastLoadedUrl = url;
-      _ensureWebView();
       _webCtrl?.loadRequest(Uri.parse(url));
     }
   }
@@ -184,11 +92,8 @@ class _BrowserAgentScreenState extends ConsumerState<BrowserAgentScreen> {
           _loadUrlInWebView(next.currentUrl);
         }
       }
-      if (next.desktopMode != prev?.desktopMode && _webCtrl != null) {
-        _webCtrl!.setUserAgent(
-          next.desktopMode ? _desktopChromeUa : _mobileChromeUa,
-        );
-        _webCtrl!.reload();
+      if (next.desktopMode != prev?.desktopMode && _supportsNativeWebView) {
+        ref.read(browserEngineProvider).applyDesktopMode(next.desktopMode);
       }
     });
 

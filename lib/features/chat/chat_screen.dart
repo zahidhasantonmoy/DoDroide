@@ -577,10 +577,51 @@ class _MessageBubble extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (isTool && message.toolName != null) ...[
-              Text(
-                'TOOL · ${message.toolName}',
-                style: CadenceTypography.monoSm.copyWith(color: c.primary),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (message.isInProgress) ...[
+                    SizedBox(
+                      width: 12,
+                      height: 12,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: c.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  Text(
+                    message.toolName == 'browser_agent'
+                        ? 'BROWSER AGENT'
+                        : 'TOOL · ${message.toolName}',
+                    style: CadenceTypography.monoSm.copyWith(color: c.primary),
+                  ),
+                ],
               ),
+              if (message.toolSteps.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
+                  children: [
+                    for (final step in message.toolSteps)
+                      CadenceStatusChip(
+                        label: step.label,
+                        icon: step.isError
+                            ? Icons.error_outline
+                            : (step.isDone
+                                  ? Icons.check_circle_outline
+                                  : Icons.timelapse),
+                        tone: step.isError
+                            ? CadenceChipTone.error
+                            : (step.isDone
+                                  ? CadenceChipTone.success
+                                  : CadenceChipTone.primary),
+                      ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 4),
             ],
             if (message.attachments.isNotEmpty) ...[

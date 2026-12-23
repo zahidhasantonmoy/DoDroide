@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../../core/security/path_sandbox.dart';
+import '../../features/browser/browser_engine.dart';
 import '../../features/storage/storage_backend.dart';
 import '../key_pool_store.dart';
 import 'snapshot_manager.dart';
@@ -10,7 +11,7 @@ typedef BrowserOpenHook = Future<void> Function(String url);
 
 /// Canonical OpenAI-compatible tool definitions and sandboxed executors
 /// featuring line-numbered `read_file`, 3-tier precision `edit_file`,
-/// `browser_open`, and auto-wired `web_search` (Tavily -> Exa -> Firecrawl -> Linkup).
+/// interactive multi-step `browser_*` automation tools, and auto-wired `web_search`.
 class AgentTools {
   AgentTools({
     required this.backend,
@@ -18,6 +19,7 @@ class AgentTools {
     required this.snapshots,
     this.commandHook,
     this.browserOpenHook,
+    this.browserDriver,
     this.searchEndpoints = const [],
     http.Client? httpClient,
   }) : _http = httpClient ?? http.Client();
@@ -27,6 +29,7 @@ class AgentTools {
   final SnapshotManager snapshots;
   final CommandExecutorHook? commandHook;
   final BrowserOpenHook? browserOpenHook;
+  final BrowserAutomationDriver? browserDriver;
   final List<SearchEndpoint> searchEndpoints;
   final http.Client _http;
 
@@ -103,11 +106,72 @@ class AgentTools {
     ),
     _schema(
       'browser_open',
-      'Open an HTTP/HTTPS URL inside DoDroide\'s in-app Browser Agent for live viewing and API capture.',
+      'Open an HTTP/HTTPS URL in DoDroide Browser Agent and return a compact interactive DOM snapshot.',
       {
         'url': {'type': 'string'},
       },
       ['url'],
+    ),
+    _schema(
+      'browser_snapshot',
+      'Take a compact snapshot of visible interactive elements (with [ref] IDs) on the current browser page.',
+      const {},
+      const [],
+    ),
+    _schema(
+      'browser_click',
+      'Click an interactive element on the current page by ref number, CSS selector, or visible text, then return a fresh snapshot.',
+      {
+        'ref': {
+          'type': 'integer',
+          'description': 'Element [ref] from snapshot.',
+        },
+        'selector': {'type': 'string', 'description': 'Optional CSS selector.'},
+        'text': {
+          'type': 'string',
+          'description': 'Optional visible link/button text.',
+        },
+      },
+      const [],
+    ),
+    _schema(
+      'browser_type',
+      'Type text into an input/search field by ref or CSS selector. Set submit=true to press Enter/submit immediately.',
+      {
+        'ref': {'type': 'integer', 'description': 'Input [ref] from snapshot.'},
+        'selector': {'type': 'string', 'description': 'Optional CSS selector.'},
+        'text': {'type': 'string', 'description': 'Text to type.'},
+        'submit': {
+          'type': 'boolean',
+          'description': 'Whether to press Enter / submit after typing.',
+        },
+      },
+      ['text'],
+    ),
+    _schema(
+      'browser_press_key',
+      'Press a keyboard key (e.g. Enter, Tab, Escape) on the active element and return a fresh snapshot.',
+      {
+        'key': {'type': 'string'},
+      },
+      ['key'],
+    ),
+    _schema(
+      'browser_scroll',
+      'Scroll the current browser page up or down and return a fresh snapshot.',
+      {
+        'direction': {'type': 'string', 'description': 'down or up'},
+        'pixels': {'type': 'integer', 'description': 'Scroll distance in px.'},
+      },
+      const [],
+    ),
+    _schema(
+      'browser_extract',
+      'Extract structured links, search results, product listings, and text from the current browser page.',
+      {
+        'query': {'type': 'string', 'description': 'Optional filter keyword.'},
+      },
+      const [],
     ),
     _schema(
       'run_command',
@@ -219,11 +283,73 @@ class AgentTools {
         if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http')) {
           return 'Error: only http:// or https:// URLs can be opened.';
         }
+        if (browserDriver != null) {
+          final snap = await browserDriver!.open(normalized);
+          return snap.toCompactText();
+        }
         if (browserOpenHook != null) {
           await browserOpenHook!(normalized);
           return 'Opened $normalized in DoDroide Browser Agent.';
         }
         return 'Browser Agent hook unavailable (requested: $normalized).';
+
+      case 'browser_snapshot':
+        if (browserDriver == null) return 'Error: Browser driver unavailable.';
+        return (await browserDriver!.snapshot()).toCompactText();
+
+      case 'browser_click':
+        if (browserDriver == null) return 'Error: Browser driver unavailable.';
+        try {
+          final snap = await browserDriver!.click(
+            ref: (args['ref'] as num?)?.toInt(),
+            selector: args['selector'] as String?,
+            text: args['text'] as String?,
+          );
+          return snap.toCompactText();
+        } catch (e) {
+          return 'Error: browser_click failed ($e). Try an alternative ref, selector, text, or direct URL.';
+        }
+
+      case 'browser_type':
+        if (browserDriver == null) return 'Error: Browser driver unavailable.';
+        try {
+          final snap = await browserDriver!.type(
+            ref: (args['ref'] as num?)?.toInt(),
+            selector: args['selector'] as String?,
+            text: (args['text'] as String?) ?? '',
+            submit: args['submit'] == true,
+          );
+          return snap.toCompactText();
+        } catch (e) {
+          return 'Error: browser_type failed ($e). Try taking a fresh browser_snapshot or using a CSS selector.';
+        }
+
+      case 'browser_press_key':
+        if (browserDriver == null) return 'Error: Browser driver unavailable.';
+        try {
+          final snap = await browserDriver!.pressKey(
+            (args['key'] as String?) ?? 'Enter',
+          );
+          return snap.toCompactText();
+        } catch (e) {
+          return 'Error: browser_press_key failed ($e).';
+        }
+
+      case 'browser_scroll':
+        if (browserDriver == null) return 'Error: Browser driver unavailable.';
+        try {
+          final snap = await browserDriver!.scroll(
+            direction: (args['direction'] as String?) ?? 'down',
+            pixels: (args['pixels'] as num?)?.toInt() ?? 600,
+          );
+          return snap.toCompactText();
+        } catch (e) {
+          return 'Error: browser_scroll failed ($e).';
+        }
+
+      case 'browser_extract':
+        if (browserDriver == null) return 'Error: Browser driver unavailable.';
+        return await browserDriver!.extract(query: args['query'] as String?);
 
       case 'run_command':
         final cmd = (args['command'] as String?) ?? '';

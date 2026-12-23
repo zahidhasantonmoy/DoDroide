@@ -15,6 +15,7 @@ import '../../engine/session_journal.dart';
 import '../../engine/tools/agent_tools.dart';
 import '../../engine/tools/snapshot_manager.dart';
 import '../browser/browser_controller.dart';
+import '../browser/browser_engine.dart';
 import '../terminal/terminal_controller.dart';
 import '../config/config_models.dart';
 import '../config/config_repository.dart';
@@ -411,6 +412,7 @@ class ChatController extends Notifier<ChatState> {
         projectRelativeRoot: projectRoot,
         snapshots: snap,
         searchEndpoints: searchEndpoints,
+        browserDriver: ref.read(browserEngineProvider),
         browserOpenHook: (url) async {
           ref.read(browserControllerProvider.notifier).openUrl(url);
         },
@@ -447,6 +449,7 @@ class ChatController extends Notifier<ChatState> {
           .toList();
 
       String? streamingMsgId;
+      String? activeToolCardId;
       await loop.run(
         sessionId: state.sessionId,
         mode: state.mode,
@@ -510,23 +513,118 @@ class ChatController extends Notifier<ChatState> {
                 _appendToMessage(streamingMsgId!, ev.text);
               }
             case 'assistant':
+              activeToolCardId = null;
               if (streamingMsgId != null) {
                 _replaceMessageText(streamingMsgId!, ev.text);
                 streamingMsgId = null;
               } else {
                 _appendMessage(ChatMessageRole.assistant, ev.text);
               }
+            case 'tool_call':
+              streamingMsgId = null;
+              final toolName = ev.toolName ?? 'tool';
+              final stepLabel = _describeToolStep(toolName, ev.toolArgs);
+              final isBrowserTool = toolName.startsWith('browser_');
+              if (isBrowserTool && activeToolCardId != null) {
+                final existing = state.messages
+                    .where((m) => m.id == activeToolCardId)
+                    .firstOrNull;
+                if (existing != null && existing.toolName == 'browser_agent') {
+                  final updatedSteps = [
+                    ...existing.toolSteps,
+                    ChatToolStep(label: stepLabel, toolName: toolName),
+                  ];
+                  _replaceToolCard(
+                    activeToolCardId!,
+                    steps: updatedSteps,
+                    isInProgress: true,
+                    actionUrl:
+                        (ev.toolArgs?['url'] as String?) ?? existing.actionUrl,
+                  );
+                  break;
+                }
+              }
+              activeToolCardId = _nextId();
+              _appendMessageWithId(
+                activeToolCardId!,
+                ChatMessageRole.tool,
+                stepLabel,
+                toolName: isBrowserTool ? 'browser_agent' : toolName,
+                actionUrl: isBrowserTool
+                    ? ((ev.toolArgs?['url'] as String?) ??
+                          ref.read(browserControllerProvider).currentUrl)
+                    : null,
+                toolSteps: [ChatToolStep(label: stepLabel, toolName: toolName)],
+                isInProgress: true,
+              );
             case 'tool_result':
               streamingMsgId = null;
-              final actionUrl = ev.toolName == 'browser_open'
-                  ? (ev.toolArgs?['url'] as String?)
+              final isBrowserTool =
+                  ev.toolName != null && ev.toolName!.startsWith('browser_');
+              if (isBrowserTool && activeToolCardId != null) {
+                final existing = state.messages
+                    .where((m) => m.id == activeToolCardId)
+                    .firstOrNull;
+                if (existing != null && existing.toolName == 'browser_agent') {
+                  final updatedSteps = [
+                    for (var i = 0; i < existing.toolSteps.length; i++)
+                      if (i == existing.toolSteps.length - 1)
+                        ChatToolStep(
+                          label: existing.toolSteps[i].label,
+                          toolName: existing.toolSteps[i].toolName,
+                          isDone: true,
+                          isError: ev.text.startsWith('Error:'),
+                        )
+                      else
+                        existing.toolSteps[i],
+                  ];
+                  final currentUrl = ref
+                      .read(browserControllerProvider)
+                      .currentUrl;
+                  _replaceToolCard(
+                    activeToolCardId!,
+                    text: ev.text,
+                    steps: updatedSteps,
+                    isInProgress: false,
+                    actionUrl: currentUrl.isNotEmpty
+                        ? currentUrl
+                        : (ev.toolArgs?['url'] as String?) ??
+                              existing.actionUrl,
+                  );
+                  break;
+                }
+              }
+              final actionUrl = isBrowserTool
+                  ? ((ev.toolArgs?['url'] as String?) ??
+                        ref.read(browserControllerProvider).currentUrl)
                   : null;
-              _appendMessage(
-                ChatMessageRole.tool,
-                ev.text,
-                toolName: ev.toolName,
-                actionUrl: actionUrl,
-              );
+              if (activeToolCardId != null) {
+                _replaceToolCard(
+                  activeToolCardId!,
+                  text: ev.text,
+                  steps: [
+                    ChatToolStep(
+                      label: _describeToolStep(
+                        ev.toolName ?? 'tool',
+                        ev.toolArgs,
+                      ),
+                      toolName: ev.toolName ?? 'tool',
+                      isDone: true,
+                      isError: ev.text.startsWith('Error:'),
+                    ),
+                  ],
+                  isInProgress: false,
+                  actionUrl: actionUrl,
+                );
+                activeToolCardId = null;
+              } else {
+                _appendMessage(
+                  ChatMessageRole.tool,
+                  ev.text,
+                  toolName: ev.toolName,
+                  actionUrl: actionUrl,
+                );
+              }
               if (ev.toolName == 'write_file' || ev.toolName == 'edit_file') {
                 final changedPath = ev.toolArgs?['path'] as String?;
                 if (changedPath != null && changedPath.isNotEmpty) {
@@ -540,6 +638,7 @@ class ChatController extends Notifier<ChatState> {
               state = state.copyWith(undoCount: snap.undoCount);
             case 'tool_denied':
               streamingMsgId = null;
+              activeToolCardId = null;
               _appendMessage(
                 ChatMessageRole.tool,
                 ev.text,
@@ -621,6 +720,8 @@ class ChatController extends Notifier<ChatState> {
     bool isDenied = false,
     String? actionUrl,
     List<ChatAttachment> attachments = const [],
+    List<ChatToolStep> toolSteps = const [],
+    bool isInProgress = false,
   }) {
     final msg = ChatMessage(
       id: id,
@@ -631,6 +732,8 @@ class ChatController extends Notifier<ChatState> {
       isDenied: isDenied,
       actionUrl: actionUrl,
       attachments: attachments,
+      toolSteps: toolSteps,
+      isInProgress: isInProgress,
     );
     final updated = [...state.messages, msg];
     final pct =
@@ -638,6 +741,52 @@ class ChatController extends Notifier<ChatState> {
                 100)
             .round();
     state = state.copyWith(messages: updated, tokenUsagePct: pct);
+  }
+
+  String _describeToolStep(String toolName, Map<String, dynamic>? args) {
+    return switch (toolName) {
+      'browser_open' => 'Opening ${args?['url'] ?? 'page'}…',
+      'browser_snapshot' => 'Reading page snapshot…',
+      'browser_type' => 'Typing "${args?['text'] ?? ''}"…',
+      'browser_click' =>
+        'Clicking ${args?['text'] ?? (args?['ref'] != null ? 'result #${args!['ref']}' : (args?['selector'] ?? 'element'))}…',
+      'browser_press_key' => 'Pressing ${args?['key'] ?? 'Enter'}…',
+      'browser_scroll' => 'Scrolling ${args?['direction'] ?? 'down'}…',
+      'browser_extract' => 'Extracting ${args?['query'] ?? 'results'}…',
+      'write_file' => 'Writing ${args?['path'] ?? 'file'}…',
+      'edit_file' => 'Editing ${args?['path'] ?? 'file'}…',
+      'read_file' => 'Reading ${args?['path'] ?? 'file'}…',
+      'run_command' => 'Running command…',
+      _ => 'Running $toolName…',
+    };
+  }
+
+  void _replaceToolCard(
+    String id, {
+    String? text,
+    List<ChatToolStep>? steps,
+    bool? isInProgress,
+    String? actionUrl,
+  }) {
+    final updated = [
+      for (final m in state.messages)
+        if (m.id == id)
+          ChatMessage(
+            id: m.id,
+            role: m.role,
+            text: text ?? m.text,
+            timestamp: m.timestamp,
+            toolName: m.toolName,
+            isDenied: m.isDenied,
+            actionUrl: actionUrl ?? m.actionUrl,
+            attachments: m.attachments,
+            toolSteps: steps ?? m.toolSteps,
+            isInProgress: isInProgress ?? m.isInProgress,
+          )
+        else
+          m,
+    ];
+    state = state.copyWith(messages: updated);
   }
 
   void _appendToMessage(String id, String delta) {

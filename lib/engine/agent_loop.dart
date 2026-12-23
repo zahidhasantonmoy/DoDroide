@@ -157,10 +157,14 @@ Mode: ASK (NO PROJECT TOOLS).
 
     const harnessDiscipline = '''
 
-## Engineering Discipline
+## Engineering & Browser Automation Discipline
 - Always call `read_file` to inspect exact lines before calling `edit_file`.
 - Prefer surgical `edit_file` patches over rewriting entire files.
 - After editing code, verify your changes if a check command is available.
+- For browser tasks: ALWAYS complete all requested steps end-to-end using `browser_open` → `browser_type` (with `submit: true`) → `browser_click` → `browser_extract` without asking "should I continue?".
+- Ground-truth rule: every statement about a webpage must come strictly from the latest `browser_*` tool output. Never narrate unperformed steps.
+- If a browser step fails, retry up to 3 times using a different approach (alternate `ref`, CSS selector, `browser_press_key("Enter")`, or direct URL) before pausing for the user.
+- Only pause to ask the user when a snapshot reports a BLOCKER (login/OTP, CAPTCHA, or payment) or a tool is denied by permissions.
 - If a tool returns an error, diagnose the exact message and try a corrected call.
 - If native tool calling is unavailable, emit `<tool_call>{"name":"tool_name","arguments":{...}}</tool_call>`.
 ''';

@@ -74,6 +74,21 @@ class ChatAttachment {
 }
 
 @immutable
+class ChatToolStep {
+  const ChatToolStep({
+    required this.label,
+    required this.toolName,
+    this.isDone = false,
+    this.isError = false,
+  });
+
+  final String label;
+  final String toolName;
+  final bool isDone;
+  final bool isError;
+}
+
+@immutable
 class ChatMessage {
   const ChatMessage({
     required this.id,
@@ -84,6 +99,8 @@ class ChatMessage {
     this.isDenied = false,
     this.actionUrl,
     this.attachments = const [],
+    this.toolSteps = const [],
+    this.isInProgress = false,
   });
 
   final String id;
@@ -94,6 +111,8 @@ class ChatMessage {
   final bool isDenied;
   final String? actionUrl;
   final List<ChatAttachment> attachments;
+  final List<ChatToolStep> toolSteps;
+  final bool isInProgress;
 
   Map<String, dynamic> toLlmJson() {
     final llmRole = role == ChatMessageRole.user ? 'user' : 'assistant';

@@ -66,7 +66,18 @@ class PermissionEvaluator {
       }
     }
 
-    return const {'read_file', 'list_dir', 'search_files'}.contains(toolName)
+    return const {
+          'read_file',
+          'list_dir',
+          'search_files',
+          'browser_open',
+          'browser_snapshot',
+          'browser_click',
+          'browser_type',
+          'browser_press_key',
+          'browser_scroll',
+          'browser_extract',
+        }.contains(toolName)
         ? ToolPermissionDecision.allow
         : ToolPermissionDecision.ask;
   }
