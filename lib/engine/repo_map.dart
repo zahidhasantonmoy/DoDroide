@@ -6,6 +6,17 @@ import '../features/storage/storage_models.dart';
 class RepoMapBuilder {
   const RepoMapBuilder._();
 
+  static final Map<String, String> _cache = {};
+  static int cacheBuildCount = 0;
+
+  static void invalidate([String? projectRelativeRoot]) {
+    if (projectRelativeRoot == null) {
+      _cache.clear();
+    } else {
+      _cache.remove(projectRelativeRoot);
+    }
+  }
+
   static const Set<String> _ignoredDirs = {
     '.git',
     '.dart_tool',
@@ -42,7 +53,18 @@ class RepoMapBuilder {
     String projectRelativeRoot = '',
     int maxChars = 2000,
     int maxFiles = 60,
+    bool forceRefresh = false,
   }) async {
+    final backendId = switch (backend) {
+      LocalFsStorageBackend b => b.rootPath,
+      SafStorageBackend b => b.treeUri,
+      _ => identityHashCode(backend).toString(),
+    };
+    final cacheKey = '$backendId::$projectRelativeRoot';
+    if (!forceRefresh && _cache.containsKey(cacheKey)) {
+      return _cache[cacheKey]!;
+    }
+    cacheBuildCount++;
     final buf = StringBuffer();
     final files = <String>[];
 
@@ -103,6 +125,10 @@ class RepoMapBuilder {
     }
 
     final result = buf.toString().trim();
-    return result.length > maxChars ? result.substring(0, maxChars) : result;
+    final bounded = result.length > maxChars
+        ? result.substring(0, maxChars)
+        : result;
+    _cache[cacheKey] = bounded;
+    return bounded;
   }
 }

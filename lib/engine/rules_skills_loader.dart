@@ -1,3 +1,4 @@
+import '../features/chat/slash_command_registry.dart';
 import '../features/storage/storage_backend.dart';
 
 /// Loads global & project rules (`AGENTS.md`), `/init` context, `/learn` memory, and custom commands.
@@ -73,5 +74,78 @@ class RulesSkillsLoader {
       }
     }
     return out;
+  }
+
+  /// Scans `app/skills/`, `<projectRoot>/skills/`, and `app/commands/` for skills.
+  Future<List<SlashCommandEntry>> loadSkills({
+    String projectRelativeRoot = '',
+  }) async {
+    final prefix = projectRelativeRoot.isEmpty ? '' : '$projectRelativeRoot/';
+    final folders = ['app/skills', '${prefix}skills', 'app/commands'];
+    final seen = <String>{};
+    final out = <SlashCommandEntry>[];
+
+    for (final folder in folders) {
+      if (!await _backend.exists(folder)) continue;
+      final entries = await _backend.listEntries(folder);
+      for (final entry in entries) {
+        if (entry.isDirectory) {
+          final skillMd = '${entry.relativePath}/SKILL.md';
+          if (await _backend.exists(skillMd)) {
+            final text = await _backend.readText(skillMd);
+            final parsed = _parseSkill(entry.name, text);
+            if (seen.add(parsed.name)) out.add(parsed);
+          }
+        } else if (entry.name.endsWith('.md')) {
+          final base = entry.name.replaceAll(RegExp(r'\.md$'), '');
+          final text = await _backend.readText(entry.relativePath);
+          final parsed = _parseSkill(base, text);
+          if (seen.add(parsed.name)) out.add(parsed);
+        }
+      }
+    }
+    return out;
+  }
+
+  SlashCommandEntry _parseSkill(String fallbackName, String raw) {
+    var name = fallbackName.toLowerCase().replaceAll(
+      RegExp(r'[^a-z0-9_-]'),
+      '-',
+    );
+    var desc = '';
+    var body = raw.trim();
+
+    if (body.startsWith('---')) {
+      final end = body.indexOf('---', 3);
+      if (end > 3) {
+        final fm = body.substring(3, end);
+        body = body.substring(end + 3).trim();
+        for (final line in fm.split('\n')) {
+          final idx = line.indexOf(':');
+          if (idx <= 0) continue;
+          final k = line.substring(0, idx).trim().toLowerCase();
+          final v = line.substring(idx + 1).trim();
+          if (k == 'name' && v.isNotEmpty) name = v.toLowerCase();
+          if (k == 'description' && v.isNotEmpty) desc = v;
+        }
+      }
+    }
+
+    if (desc.isEmpty) {
+      final firstLine = body
+          .split('\n')
+          .map((l) => l.replaceAll(RegExp(r'^#+\s*'), '').trim())
+          .firstWhere((l) => l.isNotEmpty, orElse: () => 'Skill prompt');
+      desc = firstLine.length > 72
+          ? '${firstLine.substring(0, 72)}…'
+          : firstLine;
+    }
+
+    return SlashCommandEntry(
+      name: '/$name',
+      description: desc,
+      source: SlashCommandSource.skill,
+      promptTemplate: body,
+    );
   }
 }

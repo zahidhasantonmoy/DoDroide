@@ -10,12 +10,16 @@ import '../../engine/engine_controller.dart';
 import '../../engine/key_pool_store.dart';
 import '../../engine/llm_router.dart';
 import '../../engine/permission_evaluator.dart';
+import '../../engine/repo_map.dart';
 import '../../engine/rules_skills_loader.dart';
 import '../../engine/session_journal.dart';
 import '../../engine/tools/agent_tools.dart';
 import '../../engine/tools/snapshot_manager.dart';
 import '../browser/browser_controller.dart';
 import '../browser/browser_engine.dart';
+import '../github/github_controller.dart';
+import '../plan/plan_controller.dart';
+import '../plan/plan_models.dart';
 import '../terminal/terminal_controller.dart';
 import '../config/config_models.dart';
 import '../config/config_repository.dart';
@@ -24,6 +28,7 @@ import '../projects/projects_controller.dart';
 import '../storage/project_storage_resolver.dart';
 import '../storage/storage_repository.dart';
 import 'chat_models.dart';
+import 'slash_command_registry.dart';
 
 class ChatController extends Notifier<ChatState> {
   final ContextCompactor _compactor = const ContextCompactor();
@@ -31,8 +36,29 @@ class ChatController extends Notifier<ChatState> {
   AgentLoop? _activeLoop;
   Completer<bool>? _approvalCompleter;
   SnapshotManager? _snapshotManager;
+  String? _pendingCommitMessage;
   int _msgSeq = 0;
   bool _disposed = false;
+
+  Future<List<SlashCommandEntry>> loadAvailableSkills() async {
+    try {
+      final storage = await ref.read(storageControllerProvider.future);
+      final proj = ref
+          .read(projectsControllerProvider)
+          .valueOrNull
+          ?.activeProject;
+      final resolved = ProjectStorageResolver.resolve(
+        repository: ref.read(storageRepositoryProvider),
+        storage: storage,
+        activeProject: proj,
+      );
+      return await RulesSkillsLoader(
+        resolved.backend,
+      ).loadSkills(projectRelativeRoot: resolved.relativeRoot);
+    } catch (_) {
+      return const [];
+    }
+  }
 
   @override
   ChatState build() {
@@ -336,10 +362,105 @@ class ChatController extends Notifier<ChatState> {
           ChatMessageRole.system,
           'Saved to agent memory: "$rest"',
         );
-      default:
+      case '/pull':
+        final ok = await ref.read(githubControllerProvider.notifier).pull();
         _appendMessage(
           ChatMessageRole.system,
-          'Unknown command: $cmd. Try /init, /compact, /undo, /redo, /learn, /clear.',
+          ok
+              ? 'Pulled latest changes from GitHub.'
+              : 'Pull failed — check GitHub connection in More → GitHub.',
+        );
+      case '/commit':
+        final gh = ref.read(githubControllerProvider.notifier);
+        await gh.refreshStatus();
+        final msg = rest.isNotEmpty ? rest : await gh.generateCommitMessage();
+        _pendingCommitMessage = msg;
+        _appendMessage(
+          ChatMessageRole.system,
+          'Commit message ready:\n```\n$msg\n```\nRun `/push` to push (you will be asked to approve first).',
+        );
+      case '/push':
+        final gh = ref.read(githubControllerProvider.notifier);
+        final ghState = ref.read(githubControllerProvider);
+        if (!ghState.isConnected || ghState.link == null) {
+          _appendMessage(
+            ChatMessageRole.system,
+            'Connect a GitHub repository in More → GitHub first (or run `/connect`).',
+          );
+          return;
+        }
+        final msg = rest.isNotEmpty
+            ? rest
+            : (_pendingCommitMessage ?? ghState.commitMessage);
+        final finalMsg = msg.trim().isNotEmpty
+            ? msg.trim()
+            : await gh.generateCommitMessage();
+        final id = 'apr_push_${DateTime.now().millisecondsSinceEpoch}';
+        _approvalCompleter = Completer<bool>();
+        state = state.copyWith(
+          pendingApproval: ChatApprovalRequest(
+            id: id,
+            toolName: 'git_push',
+            summary:
+                'Push commit to ${ghState.link!.fullName} (${ghState.link!.branch}):\n$finalMsg',
+          ),
+        );
+        final approved = await _approvalCompleter!.future;
+        if (!approved || _disposed) {
+          _appendMessage(ChatMessageRole.system, 'Push cancelled.');
+          return;
+        }
+        final sha = await gh.commitAndPush(overrideMessage: finalMsg);
+        _pendingCommitMessage = null;
+        _appendMessage(
+          ChatMessageRole.system,
+          sha != null
+              ? 'Pushed commit ${sha.substring(0, 7)} to ${ghState.link!.fullName} (${ghState.link!.branch}).'
+              : 'Push failed — see toast or More → GitHub for details.',
+        );
+      case '/connect':
+        _appendMessage(
+          ChatMessageRole.system,
+          'Open **More → GitHub** to connect your token, or **Settings → Models & keys** for API keys.',
+        );
+      case '/browser':
+        if (rest.isEmpty) {
+          _appendMessage(
+            ChatMessageRole.system,
+            'Usage: /browser <task or URL> (or tap the Browser tab below).',
+          );
+          return;
+        }
+        _appendMessage(ChatMessageRole.user, rest);
+        await _runAgentTurn();
+      case '/plan':
+        setMode(AgentMode.planning);
+        if (rest.isEmpty) {
+          _appendMessage(
+            ChatMessageRole.system,
+            'Switched to Plan mode (read-only). Describe what you want to build.',
+          );
+          return;
+        }
+        _appendMessage(ChatMessageRole.user, rest);
+        await _runAgentTurn();
+      default:
+        // Check if it matches a loaded skill in app/skills or project/skills.
+        final skills = await loadAvailableSkills();
+        final match = skills
+            .where((s) => s.name.toLowerCase() == cmd)
+            .firstOrNull;
+        if (match != null && match.promptTemplate != null) {
+          final expanded = rest.isEmpty
+              ? match.promptTemplate!
+              : '${match.promptTemplate!}\n\nArguments: $rest';
+          _appendMessage(ChatMessageRole.user, expanded);
+          await _runAgentTurn();
+          return;
+        }
+        _appendMessage(
+          ChatMessageRole.system,
+          'Unknown command: $cmd. Type `/` to browse commands and skills.',
         );
     }
   }
@@ -520,6 +641,16 @@ class ChatController extends Notifier<ChatState> {
               } else {
                 _appendMessage(ChatMessageRole.assistant, ev.text);
               }
+              if (state.mode == AgentMode.planning) {
+                final parsedPlan = PlanArtifact.parseFromAssistantText(ev.text);
+                if (parsedPlan != null) {
+                  unawaited(
+                    ref
+                        .read(planControllerProvider.notifier)
+                        .setPlan(parsedPlan),
+                  );
+                }
+              }
             case 'tool_call':
               streamingMsgId = null;
               final toolName = ev.toolName ?? 'tool';
@@ -626,6 +757,7 @@ class ChatController extends Notifier<ChatState> {
                 );
               }
               if (ev.toolName == 'write_file' || ev.toolName == 'edit_file') {
+                RepoMapBuilder.invalidate(projectRoot);
                 final changedPath = ev.toolArgs?['path'] as String?;
                 if (changedPath != null && changedPath.isNotEmpty) {
                   unawaited(

@@ -8,6 +8,7 @@ import '../../engine/agent_loop.dart';
 import 'chat_controller.dart';
 import 'chat_markdown_view.dart';
 import 'chat_models.dart';
+import 'slash_command_registry.dart';
 
 class ChatScreen extends ConsumerStatefulWidget {
   const ChatScreen({super.key});
@@ -20,9 +21,75 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   final _inputCtrl = TextEditingController();
   final _scrollCtrl = ScrollController();
   bool _showContextStrip = false;
+  bool _showSlashPalette = false;
+  String _slashQuery = '';
+  List<SlashCommandEntry> _skills = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _inputCtrl.addListener(_onInputChanged);
+    Future.microtask(() async {
+      if (!mounted) return;
+      final skills = await ref
+          .read(chatControllerProvider.notifier)
+          .loadAvailableSkills();
+      if (mounted) {
+        setState(() => _skills = skills);
+      }
+    });
+  }
+
+  void _onInputChanged() {
+    final text = _inputCtrl.text;
+    final show = text.startsWith('/') && !text.contains(' ');
+    if (show != _showSlashPalette || (show && text != _slashQuery)) {
+      setState(() {
+        _showSlashPalette = show;
+        _slashQuery = text;
+      });
+    }
+  }
+
+  void _selectSlashCommand(SlashCommandEntry entry) {
+    final immediate = const {
+      '/init',
+      '/undo',
+      '/redo',
+      '/compact',
+      '/clear',
+      '/pull',
+      '/commit',
+      '/push',
+      '/connect',
+    }.contains(entry.name);
+
+    setState(() {
+      _showSlashPalette = false;
+      _slashQuery = '';
+    });
+
+    if (entry.name == '/connect') {
+      _inputCtrl.clear();
+      context.go('/github');
+      return;
+    }
+
+    if (immediate) {
+      _inputCtrl.clear();
+      ref.read(chatControllerProvider.notifier).sendMessage(entry.name);
+      return;
+    }
+
+    _inputCtrl.text = '${entry.name} ';
+    _inputCtrl.selection = TextSelection.collapsed(
+      offset: _inputCtrl.text.length,
+    );
+  }
 
   @override
   void dispose() {
+    _inputCtrl.removeListener(_onInputChanged);
     _inputCtrl.dispose();
     _scrollCtrl.dispose();
     super.dispose();
@@ -86,6 +153,28 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Widget build(BuildContext context) {
     final c = context.cadence;
     final state = ref.watch(chatControllerProvider);
+
+    ref.listen<ChatState>(chatControllerProvider, (prev, next) {
+      if (!mounted || !_scrollCtrl.hasClients) return;
+      final prevLen = prev?.messages.length ?? 0;
+      final nextLen = next.messages.length;
+      final prevLastText = prev != null && prev.messages.isNotEmpty
+          ? prev.messages.last.text
+          : '';
+      final nextLastText = next.messages.isNotEmpty
+          ? next.messages.last.text
+          : '';
+      if (nextLen != prevLen || nextLastText.length != prevLastText.length) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !_scrollCtrl.hasClients) return;
+          _scrollCtrl.jumpTo(_scrollCtrl.position.maxScrollExtent);
+        });
+      }
+    });
+
+    final filteredSlash = _showSlashPalette
+        ? SlashCommandRegistry.filter(_slashQuery, skills: _skills)
+        : const <SlashCommandEntry>[];
 
     return Column(
       children: [
@@ -347,6 +436,64 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   ],
                 ),
               ],
+            ),
+          ),
+
+        // Floating slash command & skills palette above composer
+        if (_showSlashPalette && filteredSlash.isNotEmpty)
+          Container(
+            width: double.infinity,
+            constraints: const BoxConstraints(maxHeight: 220),
+            decoration: BoxDecoration(
+              color: c.surfaceContainerHigh,
+              border: Border(top: BorderSide(color: c.primary)),
+            ),
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: filteredSlash.length,
+              itemBuilder: (context, idx) {
+                final entry = filteredSlash[idx];
+                return InkWell(
+                  onTap: () => _selectSlashCommand(entry),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      children: [
+                        Text(
+                          entry.name,
+                          style: CadenceTypography.monoSm.copyWith(
+                            color: c.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            entry.description,
+                            style: CadenceTypography.bodySm.copyWith(
+                              color: c.onSurfaceVariant,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        CadenceStatusChip(
+                          label: entry.source == SlashCommandSource.skill
+                              ? 'skill'
+                              : 'built-in',
+                          tone: entry.source == SlashCommandSource.skill
+                              ? CadenceChipTone.primary
+                              : CadenceChipTone.neutral,
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
           ),
 
@@ -660,6 +807,15 @@ class _MessageBubble extends StatelessWidget {
                             : CadenceTypography.bodyMd)
                         .copyWith(color: fg),
               ),
+            if (message.role == ChatMessageRole.assistant &&
+                message.text.contains('```dodroide-plan')) ...[
+              const SizedBox(height: 8),
+              CadenceButton(
+                label: 'Open Plan & Build',
+                icon: Icons.checklist_outlined,
+                onPressed: () => context.go('/plan'),
+              ),
+            ],
             if (message.actionUrl != null) ...[
               const SizedBox(height: 8),
               CadenceButton(
