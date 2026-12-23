@@ -78,6 +78,37 @@ class AgentLoop {
 
   bool _cancelled = false;
 
+  static const Set<String> planReadOnlyTools = {
+    'read_file',
+    'list_dir',
+    'search_files',
+    'web_search',
+    'web_fetch',
+    'browser_open',
+    'browser_snapshot',
+    'browser_scroll',
+    'browser_extract',
+  };
+
+  static const Set<String> askAllowedTools = {'web_fetch'};
+
+  static bool isToolAllowedInMode(AgentMode mode, String toolName) {
+    return switch (mode) {
+      AgentMode.fast => true,
+      AgentMode.planning => planReadOnlyTools.contains(toolName),
+      AgentMode.ask => askAllowedTools.contains(toolName),
+    };
+  }
+
+  static String modeBlockedMessage(AgentMode mode, String toolName) {
+    return switch (mode) {
+      AgentMode.planning => 'Plan mode: read-only ($toolName blocked).',
+      AgentMode.ask =>
+        'Ask mode: tools disabled except web_fetch ($toolName blocked).',
+      AgentMode.fast => 'Blocked: $toolName',
+    };
+  }
+
   void cancel() {
     _cancelled = true;
   }
@@ -101,8 +132,21 @@ class AgentLoop {
 
     final modeHint = switch (mode) {
       AgentMode.planning =>
-        '\nMode: PLANNING. Present a concise step-by-step plan before mutating files.',
-      AgentMode.ask => '\nMode: ASK (read-only). Do NOT write or edit files.',
+        '''
+Mode: PLAN (READ-ONLY).
+- You may ONLY read files, search, and inspect read-only web/browser snapshots.
+- Mutating tools (write_file, edit_file, run_command, browser_click, browser_type, browser_press_key) are strictly blocked by the tool gate.
+- Output a structured plan artifact divided into numbered phases using a fenced ```dodroide-plan JSON block:
+```dodroide-plan
+{"title":"Feature title","phases":[{"id":"phase-1","title":"Phase title","tasks":[{"id":"t1","title":"Concrete task"}],"verification":"Command or check to verify"}]}
+```
+''',
+      AgentMode.ask =>
+        '''
+Mode: ASK (NO PROJECT TOOLS).
+- Answer questions about the project using conversation context and the repository map.
+- Only `web_fetch` is available; do NOT attempt to read/write files or run commands.
+''',
       AgentMode.fast =>
         '\nMode: FAST. Inspect before editing, apply minimal surgical patches, and verify your changes.',
     };
@@ -129,20 +173,14 @@ class AgentLoop {
       ...conversation,
     ];
 
-    final toolSchemas = mode == AgentMode.ask
-        ? AgentTools.schemas()
-              .where(
-                (t) => const {
-                  'read_file',
-                  'list_dir',
-                  'search_files',
-                  'web_search',
-                  'web_fetch',
-                  'browser_open',
-                }.contains((t['function'] as Map)['name']),
-              )
-              .toList()
-        : AgentTools.schemas();
+    final toolSchemas = AgentTools.schemas()
+        .where(
+          (t) => isToolAllowedInMode(
+            mode,
+            ((t['function'] as Map)['name'] as String?) ?? '',
+          ),
+        )
+        .toList();
 
     await _logJournal(
       sessionId,
@@ -320,6 +358,25 @@ class AgentLoop {
             toolArgs: args,
           ),
         );
+
+        // Hard tool-gate enforcement by active mode (cannot be bypassed by model text).
+        if (!isToolAllowedInMode(mode, call.name)) {
+          final msg = modeBlockedMessage(mode, call.name);
+          onEvent(
+            AgentLoopEvent(
+              type: 'tool_denied',
+              text: msg,
+              toolName: call.name,
+              approved: false,
+            ),
+          );
+          messages.add({
+            'role': 'tool',
+            'tool_call_id': call.id,
+            'content': msg,
+          });
+          continue;
+        }
 
         final decision = permissions.evaluate(call.name, args);
         if (decision == ToolPermissionDecision.deny) {
