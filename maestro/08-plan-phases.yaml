@@ -1,0 +1,65 @@
+appId: com.dodroide.app
+---
+# 08-plan-phases: Switch to Plan mode. Send "Plan a tiny feature: add a README
+# with two sections". Assert a plan artifact appears divided into numbered phases
+# (at least one phase card visible with tasks). Tap Build. Assert phase 1 starts
+# executing (progress/checkbox updates) and the agent does not stop to ask
+# "should I continue?". Wait up to 120s for a completion or per-phase report.
+# Mark result PASS/FAIL accordingly.
+
+# Start app
+- launchApp:
+    stopApp: false
+
+# Wait for engine chip
+- extendedWaitUntil:
+    visible: "Engine"
+    timeout: 10000
+
+# Navigate to Chat bottom nav
+- tapOn: "Chat"
+
+# Ensure mode is Fast
+- assertVisible:
+    text: "Fast"
+
+# Switch to Plan mode
+- tapOn: "Fast"
+
+# Select Plan from dropdown
+- assertVisible:
+    text: "Plan"
+
+# Send "Plan a tiny feature: add a README with two sections"
+- inputText: "Plan a tiny feature: add a README with two sections"
+- pressKey: "enter"
+
+# Wait for plan artifact to appear (numbered phases)
+- extendedWaitUntil:
+    visible: "Phase 1:"
+    timeout: 10000
+
+# Assert at least one phase card visible with tasks
+- assertVisible:
+    textContains: "Phase 1:"
+
+# Tap Build button
+- assertVisible:
+    label: "Build"
+
+- tapOn: "Build"
+
+# Assert the agent does NOT stop to ask "should I continue?"
+- assertNotVisible:
+    textContains: "should I continue?"
+
+# Wait up to 120s for completion or per-phase report
+- extendedWaitUntil:
+    timeout: 120000
+    # Either progress updates continue or completion appears
+    notVisible: "Streaming…"
+
+# Mark result based on what we observed
+# If we reached here without "should I continue?" → PASS for this step
+- assertVisible:
+    text: "Phase 1"

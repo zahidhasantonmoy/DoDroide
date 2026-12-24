@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'agent_mode.dart';
+import 'agents_md_loader.dart';
 import 'context_compactor.dart';
+import 'mcp/mcp_tool_provider.dart';
 import 'llm_router.dart';
 import 'permission_evaluator.dart';
 import 'repo_map.dart';
@@ -7,8 +10,10 @@ import 'rules_skills_loader.dart';
 import 'session_journal.dart';
 import 'tool_call_parser.dart';
 import 'tools/agent_tools.dart';
+import 'tools/builtin_tools.dart';
+import 'tools/tool_registry.dart';
 
-enum AgentMode { fast, planning, ask }
+export 'agent_mode.dart';
 
 typedef ApprovalRequester =
     Future<bool> Function(
@@ -62,6 +67,8 @@ class AgentLoop {
     this.maxSteps = 25,
     this.inlineOutputLimit = 4096,
     this.enableStreaming = true,
+    this.activeFilePath,
+    this.agentsMdCache,
   });
 
   final LlmRouter router;
@@ -72,12 +79,22 @@ class AgentLoop {
   final ContextCompactor compactor;
   final String projectRelativeRoot;
   final String projectName;
+
+  /// Project-relative path of the file open in the editor, which decides which
+  /// nested `AGENTS.md` files apply.
+  final String? activeFilePath;
+
+  /// Session-scoped cache of the merged AGENTS.md block.
+  final AgentsMdCache? agentsMdCache;
   final int maxSteps;
   final int inlineOutputLimit;
   final bool enableStreaming;
 
   bool _cancelled = false;
 
+  /// Historical built-in mode surfaces, kept as the reference that the
+  /// registry's derived surfaces are asserted against in
+  /// `test/w1_tool_registry_test.dart`.
   static const Set<String> planReadOnlyTools = {
     'read_file',
     'list_dir',
@@ -92,12 +109,14 @@ class AgentLoop {
 
   static const Set<String> askAllowedTools = {'web_fetch'};
 
+  /// Built-ins only, backing the static gate used by callers that have no run
+  /// in flight. A live run gates through its own `tools.registry`, so MCP and
+  /// skill-scoped tools are covered too.
+  static final ToolRegistry _builtinRegistry = ToolRegistry()
+    ..registerAll(BuiltinTools.providers());
+
   static bool isToolAllowedInMode(AgentMode mode, String toolName) {
-    return switch (mode) {
-      AgentMode.fast => true,
-      AgentMode.planning => planReadOnlyTools.contains(toolName),
-      AgentMode.ask => askAllowedTools.contains(toolName),
-    };
+    return _builtinRegistry.isAllowedInMode(mode, toolName);
   }
 
   static String modeBlockedMessage(AgentMode mode, String toolName) {
@@ -122,9 +141,26 @@ class AgentLoop {
     required AgentStepCallback onEvent,
   }) async {
     _cancelled = false;
-    final baseContext = await rulesLoader.buildSystemContext(
+    final systemContext = await rulesLoader.buildSystemContext(
       projectRelativeRoot: projectRelativeRoot,
+      activeFilePath: activeFilePath,
+      agentsCache: agentsMdCache,
     );
+    final baseContext = systemContext.text;
+    if (systemContext.agentsMdReloaded) {
+      onEvent(
+        AgentLoopEvent(
+          type: 'agents_md_reloaded',
+          text: 'AGENTS.md reloaded',
+          toolArgs: {
+            'sources': systemContext.agentsMd.sources
+                .map((s) => s.path)
+                .toList(),
+            'truncated': systemContext.agentsMd.wasTruncated,
+          },
+        ),
+      );
+    }
     final repoMap = await RepoMapBuilder.build(
       tools.backend,
       projectRelativeRoot: projectRelativeRoot,
@@ -177,14 +213,8 @@ Mode: ASK (NO PROJECT TOOLS).
       ...conversation,
     ];
 
-    final toolSchemas = AgentTools.schemas()
-        .where(
-          (t) => isToolAllowedInMode(
-            mode,
-            ((t['function'] as Map)['name'] as String?) ?? '',
-          ),
-        )
-        .toList();
+    // Registry-derived, memoized per mode — no per-send schema rebuild.
+    final toolSchemas = tools.registry.schemasFor(mode);
 
     await _logJournal(
       sessionId,
@@ -364,7 +394,7 @@ Mode: ASK (NO PROJECT TOOLS).
         );
 
         // Hard tool-gate enforcement by active mode (cannot be bypassed by model text).
-        if (!isToolAllowedInMode(mode, call.name)) {
+        if (!tools.registry.isAllowedInMode(mode, call.name)) {
           final msg = modeBlockedMessage(mode, call.name);
           onEvent(
             AgentLoopEvent(
@@ -382,7 +412,15 @@ Mode: ASK (NO PROJECT TOOLS).
           continue;
         }
 
-        final decision = permissions.evaluate(call.name, args);
+        final provider = tools.registry.lookup(call.name);
+        final mcpProvider = provider is McpToolProvider ? provider : null;
+        final mcpServerName = mcpProvider?.serverName;
+
+        final decision = permissions.evaluate(
+          call.name,
+          args,
+          mcpServerName: mcpServerName,
+        );
         if (decision == ToolPermissionDecision.deny) {
           final msg = 'Denied by permissions.json: ${call.name}';
           onEvent(
@@ -408,10 +446,15 @@ Mode: ASK (NO PROJECT TOOLS).
             step,
             'Waiting for ${call.name}',
           );
+          // Approval cards identify an MCP tool as "<server>:<tool>" rather
+          // than by its internal mcp__ registry name.
           final approved = await requestApproval(
-            call.name,
+            provider?.displayName ?? call.name,
             args,
-            '${call.name}(${call.argumentsJson})',
+            mcpServerName == null
+                ? '${call.name}(${call.argumentsJson})'
+                : 'MCP server "$mcpServerName" → ${mcpProvider!.remoteName}\n'
+                      '${call.argumentsJson}',
           );
           await _logJournal(
             sessionId,

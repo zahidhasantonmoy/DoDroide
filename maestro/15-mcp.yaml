@@ -1,0 +1,95 @@
+appId: com.dodroide.app
+---
+# 15-mcp (W2): the built-in loopback MCP server is listed, connects, mounts its
+# tools under `server:tool` names, reports a clear error when stopped, and
+# recovers on Retry.
+#
+# SELECTORS: Maestro matches a selector against the WHOLE string and Flutter
+# concatenates a widget's semantics label with its siblings' — the server card
+# reads "dodroide-test\nConnected\nhttp · http://…\n2 tool(s)". So selectors are
+# regexes, with `[\s\S]*` where a newline must be crossed (`.` excludes it).
+#
+# Assertions avoid the bare string "dodroide-test": the tab's empty-state copy
+# names that server too, so a loose selector would pass with nothing configured.
+
+- launchApp:
+    stopApp: false
+
+- extendedWaitUntil:
+    visible:
+      text: ".*Tab 6 of 6.*"
+    timeout: 20000
+
+# More -> Extensions (MCP) -> MCP tab (Rules is tab 1 of 2).
+- tapOn:
+    text: ".*Tab 6 of 6.*"
+- extendedWaitUntil:
+    visible:
+      text: ".*Extensions.*"
+    timeout: 10000
+- tapOn:
+    text: ".*Extensions.*"
+- extendedWaitUntil:
+    visible:
+      text: ".*Tab 2 of 2.*"
+    timeout: 10000
+- tapOn:
+    text: ".*Tab 2 of 2.*"
+- extendedWaitUntil:
+    visible:
+      text: ".*MCP servers.*"
+    timeout: 10000
+
+# The server is really configured, not just named in the empty-state copy.
+- assertNotVisible:
+    text: ".*No MCP servers configured.*"
+- takeScreenshot: screenshots/w2-mcp-tab
+
+# It connects over the engine's own /mcp route and reports its tool count.
+- extendedWaitUntil:
+    visible:
+      text: ".*dodroide-test[\\s\\S]*Connected[\\s\\S]*2 tool\\(s\\).*"
+    timeout: 40000
+- takeScreenshot: screenshots/w2-mcp-connected
+
+# Both tools are mounted, qualified by server name.
+- tapOn:
+    text: ".*dodroide-test[\\s\\S]*Connected.*"
+- extendedWaitUntil:
+    visible:
+      text: ".*dodroide-test:echo.*"
+    timeout: 10000
+- assertVisible:
+    text: ".*dodroide-test:get_time.*"
+- takeScreenshot: screenshots/w2-mcp-tools
+
+# Stopping the server is reported, not crashed through.
+- tapOn:
+    text: ".*Stop test server.*"
+- extendedWaitUntil:
+    visible:
+      text: ".*Start test server.*"
+    timeout: 15000
+- takeScreenshot: screenshots/w2-mcp-stopped
+
+# Retry while it is down surfaces a readable failure on the card.
+- tapOn:
+    text: ".*Reconnect.*|.*Retry.*"
+- extendedWaitUntil:
+    visible:
+      text: ".*dodroide-test[\\s\\S]*Error.*"
+    timeout: 40000
+- takeScreenshot: screenshots/w2-mcp-error
+
+# Restarting it and retrying recovers the connection.
+- tapOn:
+    text: ".*Start test server.*"
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    text: ".*Retry.*|.*Reconnect.*"
+- extendedWaitUntil:
+    visible:
+      text: ".*dodroide-test[\\s\\S]*Connected.*"
+    timeout: 40000
+- takeScreenshot: screenshots/w2-mcp-recovered

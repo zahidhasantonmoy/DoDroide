@@ -1,0 +1,63 @@
+appId: com.dodroide.app
+---
+# 10-terminal: Open Terminal tab. Assert terminal UI opens with session tab and
+# extra key row. Type "git --version" and Enter via the terminal input; assert
+# output containing "git version" appears within 10s. Open a second session tab
+# and switch between tabs without crash.
+
+# Start app
+- launchApp:
+    stopApp: false
+
+# Wait for engine chip
+- extendedWaitUntil:
+    visible: "Engine"
+    timeout: 10000
+
+# Navigate to Terminal bottom nav
+- tapOn: "Terminal"
+
+# Assert terminal UI opens with session tab and extra key row
+- assertVisible:
+    text: "sh 1"
+
+# Assert extra key row is visible (ESC, TAB, CTRL+C, CTRL+D, arrows)
+- assertVisible:
+    text: "ESC"
+
+- assertVisible:
+    text: "TAB"
+
+# Type "git --version" and Enter via terminal input
+- inputText: "git --version"
+
+# Submit via Enter key in terminal context
+- pressKey: "enter"
+
+# Wait for output containing "git version" appears within 10s
+- extendedWaitUntil:
+    visible: "git version"
+    timeout: 10000
+
+# Open a new terminal tab
+- tapOn: "+"  # New terminal tab button in top bar
+
+# Verify second tab appears
+- assertVisible:
+    text: "sh 2"
+
+# Switch between tabs without crash
+- tapOn: "sh 1"
+
+# Assert first tab is active
+- assertVisible:
+    text: "sh 1"
+
+- tapOn: "sh 2"
+
+# Assert second tab is active
+- assertVisible:
+    text: "sh 2"
+
+# Go back to home (More)
+- tapOn: "More"

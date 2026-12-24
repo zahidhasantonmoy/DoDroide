@@ -1,0 +1,126 @@
+appId: com.dodroide.app
+---
+# 16-agents-md (W3): the Rules tab shows the AGENTS.md precedence chain, the
+# nested file appears only once a file under its folder is open, and the editor
+# saves a change back.
+#
+# PRECONDITION (the flow asserts it rather than creating it, so a failure says
+# which file is missing):
+#   app/rules/AGENTS.md            -> "## Language / Answer in English."
+#   projects/w3demo/AGENTS.md      -> the seeded starter file
+#   projects/w3demo/lib/AGENTS.md  -> "## Language / Answer in Bengali."
+#   projects/w3demo/lib/main.dart  -> any file, to make the nested folder active
+#
+# SELECTORS: regexes matched against the WHOLE string; `[\s\S]*` crosses the
+# newlines Flutter inserts between merged semantics labels.
+
+# Restarted deliberately: this flow asserts the "no file open" case first, so a
+# previous run that left lib/main.dart open in the editor must not leak into it.
+- launchApp:
+    stopApp: true
+
+- extendedWaitUntil:
+    visible:
+      text: ".*Tab 6 of 6.*"
+    timeout: 20000
+
+# More -> Extensions -> Rules tab (tab 1 of 2).
+- tapOn:
+    text: ".*Tab 6 of 6.*"
+- extendedWaitUntil:
+    visible:
+      text: ".*Extensions.*"
+    timeout: 10000
+- tapOn:
+    text: ".*Extensions.*"
+- extendedWaitUntil:
+    visible:
+      text: ".*Tab 1 of 2.*"
+    timeout: 10000
+- tapOn:
+    text: ".*Tab 1 of 2.*"
+- extendedWaitUntil:
+    visible:
+      text: ".*AGENTS\\.md.*"
+    timeout: 10000
+- takeScreenshot: screenshots/w3-rules-tab
+
+# With no file open the chain is global + project only, and the tab says why.
+- assertVisible:
+    text: ".*No file is open.*"
+- assertVisible:
+    text: ".*app/rules/AGENTS\\.md.*"
+- assertVisible:
+    text: ".*projects/w3demo/AGENTS\\.md.*"
+- assertNotVisible:
+    text: ".*projects/w3demo/lib/AGENTS\\.md.*"
+- takeScreenshot: screenshots/w3-chain-no-file
+
+# Open lib/main.dart in the Code tab so the nested folder becomes active.
+- tapOn:
+    text: ".*Tab 3 of 6.*"
+- extendedWaitUntil:
+    visible:
+      text: ".*Open Files.*"
+    timeout: 15000
+- tapOn:
+    text: ".*Open Files.*"
+- extendedWaitUntil:
+    visible:
+      text: "lib"
+    timeout: 10000
+- tapOn:
+    text: "lib"
+- extendedWaitUntil:
+    visible:
+      text: "main.dart"
+    timeout: 10000
+- tapOn:
+    text: "main.dart"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: screenshots/w3-file-open
+
+# Back in Rules the nested file now applies and is flagged as winning.
+- tapOn:
+    text: ".*Tab 6 of 6.*"
+- extendedWaitUntil:
+    visible:
+      text: ".*Extensions.*"
+    timeout: 10000
+- tapOn:
+    text: ".*Extensions.*"
+- extendedWaitUntil:
+    visible:
+      text: ".*AGENTS\\.md.*"
+    timeout: 10000
+- assertVisible:
+    text: ".*projects/w3demo/lib/AGENTS\\.md.*"
+- assertVisible:
+    text: ".*Nested.*"
+- assertVisible:
+    text: ".*wins conflicts.*"
+- takeScreenshot: screenshots/w3-chain-nested
+
+# The editor opens the nearest file prefilled and saves back.
+- scrollUntilVisible:
+    element:
+      text: "Edit projects/w3demo/lib/AGENTS.md"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    text: "Edit projects/w3demo/lib/AGENTS.md"
+- extendedWaitUntil:
+    visible:
+      text: "Save"
+    timeout: 10000
+- assertVisible:
+    text: ".*Answer in Bengali.*"
+- takeScreenshot: screenshots/w3-editor
+- tapOn:
+    text: "Save"
+- extendedWaitUntil:
+    visible:
+      text: ".*applies from your next message.*"
+    timeout: 10000
+- takeScreenshot: screenshots/w3-saved

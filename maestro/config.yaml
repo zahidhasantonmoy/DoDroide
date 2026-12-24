@@ -1,0 +1,12 @@
+# Maestro test configuration for DoDroide on OPPO A95
+appId: com.dodroide.app
+
+# Device serial dedup: USB 35de595c + wireless adb-35de595c-5ek01c._adb-tls-connect._tcp
+# run-all.sh preflight dedupes and prefers USB serial (35de595c).
+# If another distinct physical device appears, the script aborts.
+
+# Common timeouts (in milliseconds):
+#   engineChip:      10000   # wait for top-bar engine chip
+#   navItem:         8000    # wait for bottom nav item
+#   modelReply:      60000   # max wait for assistant reply
+#   performance:     120000  # max wait for plan completion

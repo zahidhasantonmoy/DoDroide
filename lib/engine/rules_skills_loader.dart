@@ -1,5 +1,24 @@
+import 'package:flutter/foundation.dart';
+
 import '../features/chat/slash_command_registry.dart';
 import '../features/storage/storage_backend.dart';
+import 'agents_md_loader.dart';
+
+/// The assembled system context plus what the AGENTS.md layer contributed.
+@immutable
+class AgentSystemContext {
+  const AgentSystemContext({
+    required this.text,
+    required this.agentsMd,
+    required this.agentsMdReloaded,
+  });
+
+  final String text;
+  final AgentsMdBundle agentsMd;
+
+  /// True when the instruction files changed since the previous turn.
+  final bool agentsMdReloaded;
+}
 
 /// Loads global & project rules (`AGENTS.md`), `/init` context, `/learn` memory, and custom commands.
 class RulesSkillsLoader {
@@ -7,18 +26,34 @@ class RulesSkillsLoader {
 
   final StorageBackend _backend;
 
-  Future<String> buildSystemContext({
+  /// Builds the system context: the AGENTS.md chain (per the agents.md spec,
+  /// nearest-wins) followed by `/init` project context and `/learn` memory.
+  ///
+  /// Pass [agentsCache] to keep the merged block across turns of one session;
+  /// without it the chain is re-read every turn.
+  Future<AgentSystemContext> buildSystemContext({
     required String projectRelativeRoot,
+    String? activeFilePath,
+    AgentsMdCache? agentsCache,
   }) async {
     final buf = StringBuffer()
       ..writeln(
         'You are DoDroide, an offline-first coding agent running on Android.',
       );
 
+    final cache = agentsCache ?? AgentsMdCache(AgentsMdLoader(_backend));
+    final resolved = await cache.resolve(
+      projectRelativeRoot: projectRelativeRoot,
+      activeFilePath: activeFilePath,
+    );
+    if (!resolved.bundle.isEmpty) {
+      buf
+        ..writeln()
+        ..writeln(resolved.bundle.merged);
+    }
+
     final prefix = projectRelativeRoot.isEmpty ? '' : '$projectRelativeRoot/';
     final paths = [
-      ('Global Rules', 'app/rules/AGENTS.md'),
-      ('Project Rules', '${prefix}AGENTS.md'),
       ('Project Context', '$prefix.codingagent/context/summary.md'),
       ('Agent Memory', '$prefix.codingagent/memory.md'),
     ];
@@ -34,7 +69,12 @@ class RulesSkillsLoader {
         }
       }
     }
-    return buf.toString();
+
+    return AgentSystemContext(
+      text: buf.toString(),
+      agentsMd: resolved.bundle,
+      agentsMdReloaded: resolved.didReload,
+    );
   }
 
   Future<void> appendMemory(String projectRelativeRoot, String note) async {

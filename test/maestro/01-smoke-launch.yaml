@@ -1,0 +1,14 @@
+appId: com.dodroide.app
+name: Smoke - app launches without crashing and shows the shell
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "DoDroide"
+    timeout: 30000
+- assertVisible: "DoDroide"
+- assertVisible: "Projects"
+- assertVisible: "Chat"
+- assertVisible: "Code"
+- assertVisible: "Terminal"
+- assertVisible: "More"
+- assertVisible: "New project"

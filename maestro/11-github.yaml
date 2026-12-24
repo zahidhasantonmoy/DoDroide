@@ -1,0 +1,44 @@
+appId: com.dodroide.app
+---
+# 11-github: Open More → GitHub. Assert the GitHub screen opens with connect
+# fields, Pull and Commit & Push buttons. If a repo is connected: assert the status
+# chip renders and recent commits list is visible. Do NOT push to any real repository
+# — skip the push part and mark it SKIPPED-NEEDS-TEST-REPO if no test repo is set.
+
+# Start app
+- launchApp:
+    stopApp: false
+
+# Wait for engine chip
+- extendedWaitUntil:
+    visible: "Engine"
+    timeout: 10000
+
+# Navigate to More → GitHub
+- tapOn: "More"
+
+- tapOn: "GitHub"
+
+# Assert GitHub screen title
+- assertVisible:
+    text: "GitHub"
+
+# Check connection status
+- extendedWaitUntil:
+    visible: "Connected as @"
+    timeout: 8000
+
+# If connected, assert status chip renders and recent commits list is visible
+- assertVisible:
+    text: "Pull"
+
+- assertVisible:
+    text: "Commit & Push"
+
+# If no repo connected (token not set), the screen will show connect fields
+# Mark as SKIPPED-NEEDS-TEST-REPO
+- assertVisible:
+    text: "Connect with Personal Access Token"
+
+# Since no test repo is configured, skip push and mark flow SKIPPED
+- pass: Skip

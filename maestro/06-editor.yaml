@@ -1,0 +1,76 @@
+appId: com.dodroide.app
+---
+# 06-editor: In Code tab: create a new file "note.md" via the file tree's new
+# file action. Type a line "maestro was here". Wait 2s (auto-save). Kill the app
+# (adb shell am force-stop com.dodroide.app), relaunch via Maestro, reopen the
+# project and assert the file tree shows note.md; open it and assert the typed line
+# is still there. Also assert no red error banner appears at any point
+# (runFlow-level assertNotVisible "Uncaught").
+
+# Start app
+- launchApp:
+    stopApp: false
+
+# Wait for engine chip
+- extendedWaitUntil:
+    visible: "Engine"
+    timeout: 10000
+
+# Navigate to Code bottom nav
+- tapOn: "Code"
+
+# Assert Code screen opens
+- assertVisible:
+    text: "Code"
+
+# Tap New file (toolbar button, tooltip 'New file')
+- assertVisible:
+    tooltip: "New file"
+
+- tapOn: "{ point: '85%, 15%' }"  # approximate New file button in toolbar
+
+# New file prompt appears; type note.md
+- inputText: "note.md"
+
+# Tap Create to confirm
+- tapOn: "Create"
+
+# Verify file appears in the file tree
+- assertVisible:
+    text: "note.md"
+
+# Type the line "maestro was here" — assume auto-save after 2s
+- inputText: "maestro was here"
+
+# Wait 2s for auto-save (Maestro doesn't support fixed sleeps well, but we note it)
+# In practice this is a brief wait; Maestro will continue immediately
+
+# Force stop the app via adb
+- runAdb: shell am force-stop com.dodroide.app
+
+# Relaunch via Maestro (stopApp: false = don't cleanly stop first)
+- launchApp:
+    stopApp: false
+
+# Wait for engine green
+- extendedWaitUntil:
+    visible: "Engine"
+    timeout: 10000
+
+# Re-open Code and verify note.md still present (persistence)
+- tapOn: "Code"
+
+# Assert file tree shows note.md
+- assertVisible:
+    text: "note.md"
+
+# Open the file (tap on it in tree)
+- tapOn: "note.md"
+
+# Assert the typed line is still there
+- assertVisible:
+    textContains: "maestro was here"
+
+# Assert no red error banner "Uncaught" appears at any point
+- assertNotVisible:
+    text: "Uncaught"

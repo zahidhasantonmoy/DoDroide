@@ -1,5 +1,6 @@
 import 'dart:convert';
 import '../../core/security/secure_key_store.dart';
+import '../../engine/mcp/mcp_server_config.dart';
 import 'config_models.dart';
 
 /// Fast pure-Dart JSON + schema validator with exact line/column diagnostics
@@ -70,6 +71,7 @@ class ConfigValidator {
         _validatePermissionsConfig(rawJson, parsed, diagnostics);
       case ConfigFileKind.mcp:
         _validateListField(rawJson, parsed, 'servers', diagnostics);
+        _validateMcpServers(rawJson, parsed, diagnostics);
       case ConfigFileKind.schedules:
         _validateListField(rawJson, parsed, 'tasks', diagnostics);
       case ConfigFileKind.project:
@@ -86,6 +88,52 @@ class ConfigValidator {
       parsed: parsed,
       diagnostics: diagnostics,
     );
+  }
+
+  /// Reports each unusable `servers` entry in `mcp.json` with the same reason
+  /// [McpServerConfig.parseAll] would give, so the editor and the MCP tab agree.
+  static void _validateMcpServers(
+    String rawJson,
+    Map<String, dynamic> map,
+    List<ConfigDiagnostic> out,
+  ) {
+    final raw = map['servers'];
+    if (raw is! List) return;
+    final seen = <String>{};
+
+    for (final entry in raw) {
+      if (entry is! Map) {
+        out.add(
+          _errorAtKey(
+            rawJson,
+            'servers',
+            'Every item in "servers" must be an object.',
+          ),
+        );
+        continue;
+      }
+      final parsed = McpServerConfig.tryParse(Map<String, dynamic>.from(entry));
+      final config = parsed.config;
+      if (config == null) {
+        out.add(
+          _errorAtKey(
+            rawJson,
+            'servers',
+            parsed.error ?? 'Unusable MCP server entry.',
+          ),
+        );
+        continue;
+      }
+      if (!seen.add(config.name)) {
+        out.add(
+          _errorAtKey(
+            rawJson,
+            config.name,
+            'Duplicate MCP server name "${config.name}".',
+          ),
+        );
+      }
+    }
   }
 
   static void _validateAppConfig(

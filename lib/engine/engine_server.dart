@@ -5,6 +5,7 @@ import 'package:shelf/shelf.dart';
 import 'package:shelf/shelf_io.dart' as shelf_io;
 import 'package:shelf_router/shelf_router.dart';
 import 'engine_auth.dart';
+import 'mcp/mcp_loopback_server.dart';
 import 'task_scheduler.dart';
 
 class PendingApproval {
@@ -47,6 +48,9 @@ class EngineServer {
   int? _boundPort;
   DateTime? _startedAt;
 
+  /// The built-in example MCP server, reachable at `POST /mcp` on loopback.
+  final McpLoopbackServer mcpLoopback = McpLoopbackServer();
+
   final Map<String, PendingApproval> _pendingApprovals = {};
   final List<QueuedTask> _queuedTasks = [];
   final StreamController<Map<String, dynamic>> _eventBus =
@@ -70,7 +74,8 @@ class EngineServer {
       ..get('/tasks', _handleListTasks)
       ..post('/tasks', _handleEnqueueTask)
       ..post('/tasks/<id>/cancel', _handleCancelTask)
-      ..post('/schedules/<id>/trigger', _handleTriggerSchedule);
+      ..post('/schedules/<id>/trigger', _handleTriggerSchedule)
+      ..post(McpLoopbackServer.routePath, mcpLoopback.handle);
 
     final handler = const Pipeline()
         .addMiddleware(auth.middleware())

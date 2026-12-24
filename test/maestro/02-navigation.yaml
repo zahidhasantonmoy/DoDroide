@@ -1,0 +1,35 @@
+appId: com.dodroide.app
+name: Navigation - every bottom tab opens without crashing
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "DoDroide"
+    timeout: 30000
+
+# Projects (initial screen)
+- assertVisible: "New project"
+- assertVisible: "Open folder"
+
+# Chat
+- tapOn: "Chat"
+- assertVisible: "Start a new session"
+
+# Code / IDE workspace
+- tapOn: "Code"
+- assertVisible: "Editor"
+- assertVisible: "Diff"
+
+# Terminal
+- tapOn: "Terminal"
+- assertVisible: "Terminal"
+
+# More (via top-bar kebab menu)
+- tapOn: "More options"
+- tapOn: "More"
+- assertVisible: "Setup Wizard"
+- assertVisible: "Storage Status"
+- assertVisible: "Permission Health Check"
+
+# Back to Projects
+- tapOn: "Projects"
+- assertVisible: "New project"

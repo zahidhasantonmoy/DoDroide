@@ -1,0 +1,73 @@
+appId: com.dodroide.app
+---
+# 09-browser: Tap the Browser item in bottom navigation. Assert the browser screen
+# opens (URL bar visible). Type https://example.com in the URL bar and open.
+# Assert the page loads (assert "Example Domain" text visible within 20s) and the
+# action log records "open". Then, from Chat (Fast mode), send "open example.com and
+# tell me the page heading" — assert the agent returns the heading text in chat
+# without asking the user to do it manually (assert the reply does NOT contain
+# "please open" or "you can type"). This is the core browser-interaction test.
+
+# Start app
+- launchApp:
+    stopApp: false
+
+# Wait for engine chip
+- extendedWaitUntil:
+    visible: "Engine"
+    timeout: 10000
+
+# Navigate to Browser bottom nav
+- tapOn: "Browser"
+
+# Assert browser screen opens (URL bar visible)
+- assertVisible:
+    textContains: "https://example.com"
+
+# Type URL and submit
+- inputText: "https://example.com"
+- pressKey: "enter"
+
+# Wait for page load ("Example Domain") ≤20s
+- extendedWaitUntil:
+    visible: "Example Domain"
+    timeout: 20000
+
+# Assert "open" appears in the action log (browser action recorded)
+- assertVisible:
+    text: "open"
+
+# Verify page title contains Example Domain
+- assertVisible:
+    textContains: "Example Domain"
+
+# Go back from browser
+- pressKey: "back"
+
+# Now from Chat (Fast mode), send browser interaction prompt
+# Ensure we're back in Chat
+- tapOn: "Chat"
+
+# Ensure mode is Fast
+- assertVisible:
+    text: "Fast"
+
+# Send "open example.com and tell me the page heading"
+- inputText: "open example.com and tell me the page heading"
+- pressKey: "enter"
+
+# Wait for agent to process (model-dependent)
+- extendedWaitUntil:
+    notVisible: "Streaming…"
+    timeout: 60000
+
+# Assert assistant returns the heading text
+- assertVisible:
+    textContains: "Example Domain"
+
+# Assert the reply does NOT contain "please open" or "you can type"
+- assertNotVisible:
+    textContains: "please open"
+
+- assertNotVisible:
+    textContains: "you can type"

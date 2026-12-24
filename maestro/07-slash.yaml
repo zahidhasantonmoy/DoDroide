@@ -1,0 +1,84 @@
+appId: com.dodroide.app
+---
+# 07-slash: In chat input type "/com". Assert a floating command palette appears
+# with fuzzy matches including /commit and /compact. Dismiss. Type "/" and assert
+# /init, /undo, /redo, /pull, /push, /browser are listed. Select /init and assert it
+# runs (a tool card or reply appears).
+
+# Start app
+- launchApp:
+    stopApp: false
+
+# Wait for engine chip
+- extendedWaitUntil:
+    visible: "Engine"
+    timeout: 10000
+
+# Navigate to Chat bottom nav
+- tapOn: "Chat"
+
+# Ensure mode is Fast
+- assertVisible:
+    text: "Fast"
+
+# Type "/com" and assert floating command palette appears
+- inputText: "/com"
+
+# Wait for command palette (visible timeout generous)
+- extendedWaitUntil:
+    visible: "/commit"
+    timeout: 8000
+
+# Assert /commit and /compact are in the suggestions
+- assertVisible:
+    textContains: "/commit"
+
+- assertVisible:
+    textContains: "/compact"
+
+# Dismiss the palette (tap outside or press back)
+- pressKey: "back"
+
+# Clear the input
+- eraseText
+
+# Type "/" and assert full slash command list
+- inputText: "/"
+
+- extendedWaitUntil:
+    visible: "/init"
+    timeout: 8000
+
+# Assert all expected commands are listed
+- assertVisible:
+    textContains: "/init"
+
+- assertVisible:
+    textContains: "/undo"
+
+- assertVisible:
+    textContains: "/redo"
+
+- assertVisible:
+    textContains: "/pull"
+
+- assertVisible:
+    textContains: "/push"
+
+- assertVisible:
+    textContains: "/browser"
+
+# Dismiss by pressing back
+- pressKey: "back"
+
+# Type "/init" and assert it runs (tool card or reply appears)
+- inputText: "/init"
+
+# Wait for assistant reply (model-dependent)
+- extendedWaitUntil:
+    notVisible: "Streaming…"
+    timeout: 60000
+
+# Assert a tool card or reply is visible
+- assertVisible:
+    textContains: "reply"

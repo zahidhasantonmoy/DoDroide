@@ -84,6 +84,102 @@ class ConfigRepository {
     }
   }
 
+  /// Fills in keys that a newer DoDroide added to a config file's defaults
+  /// without touching anything the user already set.
+  ///
+  /// `seedDefaultsIfMissing` only writes a file that is absent, so on an
+  /// upgraded install an existing `mcp.json` or `permissions.json` would never
+  /// gain a newly shipped section — the built-in MCP test server, for one,
+  /// would be unreachable. A file is rewritten only when its stored
+  /// `configVersion` is older than the default's, and only to add what it
+  /// lacks: existing values, including ones the user edited to differ from the
+  /// default, are left exactly as they are.
+  Future<List<ConfigFileKind>> migrateDefaults(StorageBackend backend) async {
+    final migrated = <ConfigFileKind>[];
+    for (final kind in ConfigFileKind.values) {
+      if (kind == ConfigFileKind.project) continue;
+      final path = kind.resolvePath();
+      if (!await backend.exists(path)) continue;
+
+      Map<String, dynamic> current;
+      Map<String, dynamic> defaults;
+      try {
+        final decoded = jsonDecode(await backend.readText(path));
+        if (decoded is! Map<String, dynamic>) continue;
+        current = decoded;
+        defaults = jsonDecode(kind.defaultJson()) as Map<String, dynamic>;
+      } catch (_) {
+        // A malformed file is the validator's problem, not the migrator's;
+        // rewriting it here would destroy whatever the user was editing.
+        continue;
+      }
+
+      final currentVersion = current['configVersion'];
+      final defaultVersion = defaults['configVersion'];
+      if (currentVersion is! int ||
+          defaultVersion is! int ||
+          currentVersion >= defaultVersion) {
+        continue;
+      }
+
+      final merged = _addMissing(current, defaults);
+      merged['configVersion'] = defaultVersion;
+      if (kind == ConfigFileKind.mcp) {
+        _addMissingServers(merged, defaults);
+      }
+
+      await backend.writeText(
+        path,
+        '${const JsonEncoder.withIndent('  ').convert(merged)}\n',
+      );
+      migrated.add(kind);
+    }
+    return migrated;
+  }
+
+  /// Copies keys of [defaults] that [current] lacks, recursing into maps.
+  Map<String, dynamic> _addMissing(
+    Map<String, dynamic> current,
+    Map<String, dynamic> defaults,
+  ) {
+    final out = Map<String, dynamic>.from(current);
+    defaults.forEach((key, value) {
+      final existing = out[key];
+      if (existing == null) {
+        out[key] = value;
+      } else if (existing is Map<String, dynamic> &&
+          value is Map<String, dynamic>) {
+        out[key] = _addMissing(existing, value);
+      }
+    });
+    return out;
+  }
+
+  /// Appends default MCP servers the file does not already name.
+  ///
+  /// Matching is by name, so a user who renamed or deleted the built-in entry
+  /// gets it back once, and a user who edited its URL keeps their edit.
+  void _addMissingServers(
+    Map<String, dynamic> merged,
+    Map<String, dynamic> defaults,
+  ) {
+    final existing = merged['servers'];
+    final fromDefaults = defaults['servers'];
+    if (existing is! List || fromDefaults is! List) return;
+
+    final names = existing
+        .whereType<Map>()
+        .map((s) => s['name'])
+        .whereType<String>()
+        .toSet();
+    for (final server in fromDefaults.whereType<Map>()) {
+      final name = server['name'];
+      if (name is String && !names.contains(name)) {
+        existing.add(server);
+      }
+    }
+  }
+
   Future<ConfigBundleState> loadBundle({
     required StorageBackend backend,
     String? activeProjectRoot,
@@ -92,6 +188,7 @@ class ConfigRepository {
     Map<String, dynamic> sessionOverrides = const {},
   }) async {
     await seedDefaultsIfMissing(backend);
+    await migrateDefaults(backend);
 
     final rawFiles = <ConfigFileKind, String>{};
     final lastGood = <ConfigFileKind, Map<String, dynamic>>{};

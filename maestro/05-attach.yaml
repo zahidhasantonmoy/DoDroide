@@ -1,0 +1,84 @@
+appId: com.dodroide.app
+---
+# 05-attach: Tap the attach button in the chat input. Choose "File": pick any
+# small text file from the device. Assert an attachment chip appears above the input
+# with a remove option; remove it (chip disappears). Re-attach a file and an image
+# (gallery). Send "What is in the attached file?" and assert a reply arrives within
+# 60s that references the file content.
+
+# Start app
+- launchApp:
+    stopApp: false
+
+# Wait for engine chip
+- extendedWaitUntil:
+    visible: "Engine"
+    timeout: 10000
+
+# Navigate to Chat bottom nav
+- tapOn: "Chat"
+
+# Assert Chat screen is open
+- assertVisible:
+    text: "Chat"
+
+# Ensure mode is Fast
+- assertVisible:
+    text: "Fast"
+
+# Tap the attach button (icon-only, tooltip 'Attach file or image')
+- tapOn: "{ point: '12%, 92%' }"  # approximate bottom-composer area
+
+# Wait for attach sheet to appear
+- extendedWaitUntil:
+    visible: "File"
+    timeout: 8000
+
+# Tap File tile
+- tapOn: "File"
+
+# Wait for system file picker; assume test file maestro.txt is on /sdcard/Download/
+- extendedWaitUntil:
+    visible: "maestro.txt"
+    timeout: 10000
+
+# Chip should now show the attached filename
+- assertVisible:
+    text: "maestro.txt"
+
+# Remove the attachment (close icon on chip)
+- tapOn: "{ point: '92%, 92%' }"  # approximate close icon area
+
+# Assert chip gone
+- assertNotVisible:
+    text: "maestro.txt"
+
+# Re-attach via File
+- tapOn: "Attach"
+
+- extendedWaitUntil:
+    visible: "File"
+    timeout: 8000
+
+- tapOn: "File"
+
+- extendedWaitUntil:
+    visible: "maestro.txt"
+    timeout: 10000
+
+# Assert chip visible again
+- assertVisible:
+    text: "maestro.txt"
+
+# Send a message referencing the file content
+- inputText: "What is in the attached file?"
+- pressKey: "enter"
+
+# Wait for reply ≤60s
+- extendedWaitUntil:
+    notVisible: "Streaming…"
+    timeout: 60000
+
+# Assert reply references file content
+- assertVisible:
+    textContains: "hello"

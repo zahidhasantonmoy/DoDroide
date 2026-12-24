@@ -1,0 +1,61 @@
+appId: com.dodroide.app
+---
+# 03-chat-fast: In Chat (Fast mode), type "Create a file named maestro.txt containing hello"
+# and send. Assert: Send turns into Stop while running; a tool-call card appears;
+# within 60s an assistant reply appears. Then open Code tab and assert maestro.txt
+# is visible in the file tree. Back to Chat: the message history is intact.
+
+# Start app
+- launchApp:
+    stopApp: false
+
+# Wait for engine chip
+- extendedWaitUntil:
+    visible: "Engine"
+    timeout: 10000
+
+# Navigate to Chat bottom nav
+- tapOn: "Chat"
+
+# Assert Chat screen is open
+- assertVisible:
+    text: "Chat"
+
+# Ensure mode is Fast
+- assertVisible:
+    text: "Fast"
+
+# Type the prompt and send
+- inputText: "Create a file named maestro.txt containing hello"
+- pressKey: "enter"
+
+# Assert Send turns into Stop while running (stop icon appears)
+- assertVisible:
+    tooltip: "Stop"
+
+# Assert tool-call card appears
+- assertVisible:
+    text: "TOOL ·"
+
+# Wait for assistant reply within 60s (Streaming… disappears)
+- extendedWaitUntil:
+    notVisible: "Streaming…"
+    timeout: 60000
+
+# Assert assistant reply is visible
+- assertVisible:
+    textContains: "hello"
+
+# Open Code tab and assert maestro.txt is visible in file tree
+- tapOn: "Code"
+
+# Assert file maestro.txt visible in Code tree
+- assertVisible:
+    text: "maestro.txt"
+
+# Go back to Chat
+- pressKey: "back"
+
+# Assert message history is intact (original prompt still visible)
+- assertVisible:
+    text: "Create a file named maestro.txt containing hello"

@@ -5,10 +5,17 @@ import 'package:http/http.dart' as http;
 import '../features/projects/projects_controller.dart';
 import '../features/storage/storage_repository.dart';
 import '../platform/background_channel.dart';
+import '../features/config/config_models.dart';
+import '../features/config/config_repository.dart';
 import 'engine_auth.dart';
 import 'engine_server.dart';
+import 'mcp/mcp_loopback_server.dart';
+import 'mcp/mcp_manager.dart';
+import 'mcp/mcp_server_config.dart';
 import 'session_journal.dart';
 import 'task_scheduler.dart';
+import 'tools/builtin_tools.dart';
+import 'tools/tool_registry.dart';
 
 enum EngineHealth { starting, healthy, restarting, offline }
 
@@ -74,10 +81,38 @@ final engineWatchdogIntervalProvider = Provider<Duration>(
   (ref) => const Duration(seconds: 15),
 );
 
+/// The engine-scoped plugin registry holding every agent capability.
+///
+/// Populated with the built-ins when the engine boots and fully released when
+/// it stops, so a stopped engine leaves no registered effects behind.
+final toolRegistryProvider = Provider<ToolRegistry>((ref) {
+  final registry = ToolRegistry()..registerAll(BuiltinTools.providers());
+  ref.onDispose(() {
+    unawaited(registry.disposeAll());
+  });
+  return registry;
+});
+
+/// Owns every MCP connection and keeps [toolRegistryProvider] in step with it.
+final mcpManagerProvider = Provider<McpManager>((ref) {
+  final manager = McpManager(registry: ref.watch(toolRegistryProvider));
+  ref.onDispose(() {
+    unawaited(manager.dispose());
+  });
+  return manager;
+});
+
+/// Live MCP server states for the UI and the health check.
+final mcpServerStatesProvider = StreamProvider<List<McpServerState>>((ref) {
+  final manager = ref.watch(mcpManagerProvider);
+  return manager.changes;
+});
+
 class EngineController extends AsyncNotifier<EngineState> {
   EngineServer? _server;
   Timer? _watchdogTimer;
   StreamSubscription<Map<String, dynamic>>? _eventSub;
+  ProviderSubscription<AsyncValue<ConfigBundleState>>? _mcpConfigSub;
   int _consecutiveFailures = 0;
   bool _disposed = false;
   bool _checking = false;
@@ -88,6 +123,7 @@ class EngineController extends AsyncNotifier<EngineState> {
     ref.onDispose(() {
       _disposed = true;
       _disposeResources();
+      unawaited(_releaseRegistry());
     });
     return _bootEngine();
   }
@@ -97,12 +133,89 @@ class EngineController extends AsyncNotifier<EngineState> {
     _watchdogTimer = null;
     _eventSub?.cancel();
     _eventSub = null;
+    _mcpConfigSub?.close();
+    _mcpConfigSub = null;
     _server?.dispose();
     _server = null;
   }
 
+  /// Reversible cleanup of the capability surface: MCP connections close and
+  /// every provider's `onUnload` runs, so stopping the engine releases all
+  /// registered effects.
+  Future<void> _releaseRegistry() async {
+    try {
+      for (final server in ref.read(mcpManagerProvider).servers) {
+        await ref.read(mcpManagerProvider).disconnect(server.name);
+      }
+    } catch (_) {}
+    try {
+      await ref.read(toolRegistryProvider).disposeAll();
+    } catch (_) {}
+  }
+
+  /// Connects every enabled MCP server from `mcp.json`.
+  ///
+  /// Deliberately not awaited by the boot path: each handshake runs in its own
+  /// future, so a slow or dead server never delays the engine coming up.
+  Future<void> _syncMcpServers(int port, String token) async {
+    try {
+      final manager = ref.read(mcpManagerProvider)
+        ..authHeaders = {EngineAuth.tokenHeader: token};
+
+      final bundle = await ref.read(configControllerProvider.future);
+      final mcpMap =
+          bundle.lastGoodMaps[ConfigFileKind.mcp] ?? ConfigDefaults.mcpConfig();
+      final parsed = McpServerConfig.parseAll(mcpMap);
+      for (final problem in parsed.errors) {
+        debugPrint('mcp: config — $problem');
+      }
+
+      // The built-in example server lives on the engine's own loopback port,
+      // which is only known once the server has bound.
+      final configs = [
+        for (final config in parsed.servers)
+          if (config.name == McpLoopbackServer.serverName &&
+              config.transport == McpTransportKind.http)
+            config.copyWith(
+              url: 'http://127.0.0.1:$port${McpLoopbackServer.routePath}',
+            )
+          else
+            config,
+      ];
+
+      debugPrint('mcp: syncing ${configs.length} server(s), enabled=${configs.where((c) => c.enabled).length}');
+      await manager.syncFromConfig(configs);
+    } catch (e) {
+      debugPrint('mcp: sync failed — $e');
+    }
+  }
+
+  /// Re-syncs MCP servers whenever `mcp.json` is edited, so adding, enabling or
+  /// removing a server takes effect without restarting the app.
+  void _watchMcpConfig(int port, String token) {
+    _mcpConfigSub?.close();
+    _mcpConfigSub = ref.listen<AsyncValue<ConfigBundleState>>(
+      configControllerProvider,
+      (previous, next) {
+        if (_disposed) return;
+        final before = previous?.valueOrNull?.rawFiles[ConfigFileKind.mcp];
+        final after = next.valueOrNull?.rawFiles[ConfigFileKind.mcp];
+        if (after == null || before == after) return;
+        unawaited(_syncMcpServers(port, token));
+      },
+    );
+  }
+
   Future<EngineState> _bootEngine() async {
     final bg = ref.read(backgroundChannelProvider);
+    final registry = ref.read(toolRegistryProvider);
+    if (registry.isEmpty) {
+      // Empty only after a previous disposeAll (engine stop/restart).
+      registry
+        ..reopen()
+        ..registerAll(BuiltinTools.providers());
+    }
+    debugPrint('registry: ${registry.length} tools registered');
     final auth = EngineAuth.generate();
     final server = EngineServer(
       auth: auth,
@@ -140,6 +253,9 @@ class EngineController extends AsyncNotifier<EngineState> {
 
     if (!_disposed) {
       _startWatchdog(boundPort, auth.token);
+      // Fire-and-forget: MCP handshakes must not gate engine readiness.
+      unawaited(_syncMcpServers(boundPort, auth.token));
+      _watchMcpConfig(boundPort, auth.token);
     }
     return EngineState(
       health: EngineHealth.healthy,
@@ -186,6 +302,9 @@ class EngineController extends AsyncNotifier<EngineState> {
         if (current != null && current.health != EngineHealth.healthy) {
           state = AsyncData(current.copyWith(health: EngineHealth.healthy));
         }
+        // Same cadence as the engine probe: bring back any MCP server that
+        // dropped, so a restarted server recovers on its own.
+        unawaited(ref.read(mcpManagerProvider).retryUnhealthy());
         return;
       }
 
@@ -225,6 +344,10 @@ class EngineController extends AsyncNotifier<EngineState> {
     }
   }
 
+  /// The built-in example MCP server, while the engine is up. The MCP tab uses
+  /// it to stop and restart that server and watch the status chip follow.
+  McpLoopbackServer? get mcpLoopback => _server?.mcpLoopback;
+
   /// Explicitly checks engine health right now (used by Health Check & tests).
   Future<void> checkHealthNow() async {
     final current = state.valueOrNull;
@@ -255,6 +378,7 @@ class EngineController extends AsyncNotifier<EngineState> {
       state = AsyncData(current.copyWith(health: EngineHealth.starting));
     }
     _disposeResources();
+    await _releaseRegistry();
     try {
       final booted = await _bootEngine();
       if (!_disposed) {

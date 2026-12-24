@@ -1,0 +1,95 @@
+appId: com.dodroide.app
+---
+# 14-stability: Rapid tab switching across all 6 nav items 3 rounds. Then: start
+# a chat message and immediately switch tabs mid-stream, come back, assert the reply
+# completed and no red banner (assertNotVisible "Uncaught"). Rotate nothing; run with
+# the screen on. End with a final engine chip green assertion.
+
+# Start app
+- launchApp:
+    stopApp: false
+
+# Wait for engine chip
+- extendedWaitUntil:
+    visible: "Engine"
+    timeout: 10000
+
+# Rapid tab switching across all 6 nav items 3 rounds
+for round in 1 2 3; do
+  # Switch to Projects
+  - tapOn: "Projects"
+  - extendedWaitUntil:
+      visible: "Projects"
+      timeout: 3000
+
+  # Switch to Chat
+  - tapOn: "Chat"
+  - extendedWaitUntil:
+      visible: "Chat"
+      timeout: 3000
+
+  # Switch to Code
+  - tapOn: "Code"
+  - extendedWaitUntil:
+      visible: "Code"
+      timeout: 3000
+
+  # Switch to Terminal
+  - tapOn: "Terminal"
+  - extendedWaitUntil:
+      visible: "Terminal"
+      timeout: 3000
+
+  # Switch to Browser
+  - tapOn: "Browser"
+  - extendedWaitUntil:
+      visible: "Browser"
+      timeout: 3000
+
+  # Switch to More
+  - tapOn: "More"
+  - extendedWaitUntil:
+      visible: "More"
+      timeout: 3000
+done
+
+# Start a chat message and immediately switch tabs mid-stream
+# Ensure mode is Fast
+- assertVisible:
+    text: "Fast"
+
+# Type a message that streams
+- inputText: "Tell me a story about a robot."
+- pressKey: "enter"
+
+# Wait for streaming to begin
+- extendedWaitUntil:
+    visible: "Streaming…"
+    timeout: 5000
+
+# Switch to Code tab mid-stream (while message is still composing)
+- tapOn: "Code"
+
+# Wait briefly then switch back to Chat
+- tapOn: "Chat"
+
+# Ensure streaming still ongoing after switch
+- extendedWaitUntil:
+    visible: "Streaming…"
+    timeout: 5000
+
+# Stop the run (press stop icon)
+- tapOn: "{ point: '90%, 5%' }"  # approximate stop button area
+
+# Assert no "Uncaught" error appears
+- assertNotVisible:
+    text: "Uncaught"
+
+# Final engine green assertion
+- extendedWaitUntil:
+    visible: "Engine"
+    timeout: 10000
+
+# Assert engine still green
+- assertVisible:
+    text: "Engine"

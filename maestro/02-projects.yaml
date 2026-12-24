@@ -1,0 +1,59 @@
+appId: com.dodroide.app
+---
+# 02-projects: Open Projects. Create a new project named "MaestroTest".
+# Assert the project card appears. Switch filter chips All → Recent → External;
+# the project appears under Recent. Open the project.
+
+# Start app
+- launchApp:
+    stopApp: false
+
+# Wait for engine chip
+- extendedWaitUntil:
+    visible: "Engine"
+    timeout: 10000
+
+# Navigate to Projects bottom nav
+- tapOn: "Projects"
+
+# Assert Projects screen title
+- assertVisible:
+    text: "Projects"
+
+# Tap New project button
+- assertVisible:
+    text: "New project"
+
+- tapOn: "New project"
+
+# Fill project name
+- inputText: "MaestroTest"
+
+# Tap Create
+- tapOn: "Create"
+
+# Assert project card appears in the list
+- assertVisible:
+    textContains: "MaestroTest"
+
+# Switch filter: All
+- tapOn: "All"
+- assertVisible:
+    textContains: "MaestroTest"
+
+# Switch filter: Recent
+- tapOn: "Recent"
+- assertVisible:
+    textContains: "MaestroTest"
+
+# Switch filter: External
+- tapOn: "External"
+- assertVisible:
+    text: "No projects yet"
+
+# Open the project (tap the project card row)
+- tapOn: "MaestroTest"
+
+# Assert Editor chip visible (IDE workspace opened)
+- assertVisible:
+    label: "Editor"

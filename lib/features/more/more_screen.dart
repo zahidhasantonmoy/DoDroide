@@ -47,6 +47,11 @@ class MoreScreen extends ConsumerWidget {
           onTap: () => context.go('/storage'),
         ),
         _MoreTile(
+          icon: Icons.hub_outlined,
+          label: 'Extensions (MCP)',
+          onTap: () => context.go('/settings/extensions'),
+        ),
+        _MoreTile(
           icon: Icons.health_and_safety_outlined,
           label: 'Permission Health Check',
           onTap: () => context.go('/settings/health'),

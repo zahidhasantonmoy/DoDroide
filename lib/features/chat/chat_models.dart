@@ -189,6 +189,7 @@ class ChatState {
     this.switchingStatus,
     this.waitingCooldownText,
     this.pendingAttachments = const [],
+    this.agentsMdNotice,
   });
 
   final String sessionId;
@@ -203,6 +204,9 @@ class ChatState {
   final String? switchingStatus;
   final String? waitingCooldownText;
   final List<ChatAttachment> pendingAttachments;
+
+  /// Transient "AGENTS.md reloaded" notice shown after instruction files change.
+  final String? agentsMdNotice;
 
   ChatState copyWith({
     String? sessionId,
@@ -220,6 +224,8 @@ class ChatState {
     String? waitingCooldownText,
     bool clearWaiting = false,
     List<ChatAttachment>? pendingAttachments,
+    String? agentsMdNotice,
+    bool clearAgentsMdNotice = false,
   }) {
     return ChatState(
       sessionId: sessionId ?? this.sessionId,
@@ -240,6 +246,9 @@ class ChatState {
           ? null
           : (waitingCooldownText ?? this.waitingCooldownText),
       pendingAttachments: pendingAttachments ?? this.pendingAttachments,
+      agentsMdNotice: clearAgentsMdNotice
+          ? null
+          : (agentsMdNotice ?? this.agentsMdNotice),
     );
   }
 }

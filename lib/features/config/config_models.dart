@@ -112,7 +112,8 @@ class ConfigDefaults {
   };
 
   static Map<String, dynamic> permissionsConfig() => {
-    'configVersion': 1,
+    // v2 added the 'mcp' section.
+    'configVersion': 2,
     'preset': 'askRisky',
     'tools': {
       'read_file': 'allow',
@@ -131,11 +132,20 @@ class ConfigDefaults {
     },
     'allowedCommands': ['ls', 'cat', 'pwd', 'git status', 'git diff'],
     'blockedCommands': ['rm -rf /', 'mkfs', 'dd if='],
+    'mcp': {'default': 'ask', 'servers': <String, dynamic>{}},
   };
 
   static Map<String, dynamic> mcpConfig() => {
-    'configVersion': 1,
-    'servers': <Map<String, dynamic>>[],
+    // v2 added the built-in loopback test server.
+    'configVersion': 2,
+    'servers': <Map<String, dynamic>>[
+      {
+        'name': 'dodroide-test',
+        'transport': 'http',
+        'url': 'http://127.0.0.1:4096/mcp',
+        'enabled': false,
+      },
+    ],
   };
 
   static Map<String, dynamic> schedulesConfig() => {

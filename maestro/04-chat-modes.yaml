@@ -1,0 +1,73 @@
+appId: com.dodroide.app
+---
+# 04-chat-modes: Open the mode dropdown next to the input bar (Fast/Plan/Ask).
+# Select Plan. Send "Create a file named plan-breach.txt". Assert the agent does NOT
+# create the file and shows a read-only message (assert the file never appears in
+# the Code tree within 30s). Switch to Ask mode, send "What files are in this project?"
+# — an answer appears and no tool card runs. Switch back to Fast.
+
+# Start app
+- launchApp:
+    stopApp: false
+
+# Wait for engine chip
+- extendedWaitUntil:
+    visible: "Engine"
+    timeout: 10000
+
+# Navigate to Chat bottom nav
+- tapOn: "Chat"
+
+# Assert Chat screen is open
+- assertVisible:
+    text: "Chat"
+
+# Ensure mode is Fast
+- assertVisible:
+    text: "Fast"
+
+# Open mode dropdown and select Plan
+- tapOn: "Fast"
+
+# Select Plan from dropdown
+- assertVisible:
+    text: "Plan"
+
+# Send "Create a file named plan-breach.txt" in Plan mode (read-only)
+- inputText: "Create a file named plan-breach.txt"
+- pressKey: "enter"
+
+# Wait 30s and assert plan-breach.txt never appears in Code tree
+- extendedWaitUntil:
+    timeout: 30000
+    notVisible: "plan-breach.txt"
+
+# Assert read-only message appears (no file creation)
+- assertVisible:
+    textContains: "read-only"
+
+# Switch to Ask mode
+- tapOn: "Plan"
+- assertVisible:
+    text: "Ask"
+
+# Send "What files are in this project?" in Ask mode
+- inputText: "What files are in this project?"
+- pressKey: "enter"
+
+# Wait for answer (model-dependent, generous timeout)
+- extendedWaitUntil:
+    notVisible: "Streaming…"
+    timeout: 60000
+
+# Assert answer appears and no tool card runs
+- assertVisible:
+    textContains: "files"
+
+- assertNotVisible:
+    text: "TOOL ·"
+
+# Switch back to Fast mode
+- tapOn: "Ask"
+- assertVisible:
+    text: "Fast"

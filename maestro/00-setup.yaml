@@ -1,0 +1,59 @@
+appId: com.dodroide.app
+---
+# 00-setup: brings a freshly installed app to a testable state — clears the
+# Safe Mode banner a reinstall leaves behind and ensures one project exists,
+# which the later flows assume. Idempotent: safe to re-run.
+#
+# NOTE ON MATCHERS: Maestro matches a selector against the WHOLE string, and
+# Flutter concatenates a widget's semantics label with its siblings' (the
+# Projects tab reads "Projects\nTab 1 of 6"). Every selector here is therefore
+# written as a `.*substring.*` regex.
+
+- launchApp:
+    stopApp: false
+
+- extendedWaitUntil:
+    visible:
+      text: ".*Tab 1 of 6.*"
+    timeout: 20000
+
+# A reinstall counts as an unexpected exit, so Safe Mode may be showing.
+- runFlow:
+    when:
+      visible:
+        text: ".*Safe mode.*"
+    commands:
+      - tapOn:
+          text: ".*Restore.*"
+      - waitForAnimationToEnd:
+          timeout: 3000
+
+- takeScreenshot: screenshots/w0-setup
+
+# Create a project only when none exists yet; the later flows need one so the
+# engine has a root and chat has a project to act on.
+- runFlow:
+    when:
+      visible:
+        text: ".*No projects yet.*"
+    commands:
+      - tapOn:
+          text: ".*New project.*"
+      - extendedWaitUntil:
+          visible:
+            text: ".*Project name.*"
+          timeout: 8000
+      - tapOn:
+          text: ".*Project name.*"
+      - inputText: "w3demo"
+      - hideKeyboard
+      - tapOn:
+          text: "Create"
+      - extendedWaitUntil:
+          visible:
+            text: ".*w3demo.*"
+          timeout: 30000
+
+- assertVisible:
+    text: ".*w3demo.*"
+- takeScreenshot: screenshots/w0-project-ready

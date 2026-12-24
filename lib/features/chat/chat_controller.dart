@@ -5,6 +5,7 @@ import '../../core/errors/app_error.dart';
 import '../../core/errors/error_alert_center.dart';
 import '../../core/security/secure_key_store.dart';
 import '../../engine/agent_loop.dart';
+import '../../engine/agents_md_loader.dart';
 import '../../engine/context_compactor.dart';
 import '../../engine/engine_controller.dart';
 import '../../engine/key_pool_store.dart';
@@ -36,6 +37,8 @@ class ChatController extends Notifier<ChatState> {
   AgentLoop? _activeLoop;
   Completer<bool>? _approvalCompleter;
   SnapshotManager? _snapshotManager;
+  AgentsMdCache? _agentsMdCache;
+  Timer? _agentsMdNoticeTimer;
   String? _pendingCommitMessage;
   int _msgSeq = 0;
   bool _disposed = false;
@@ -65,6 +68,8 @@ class ChatController extends Notifier<ChatState> {
     _disposed = false;
     ref.onDispose(() {
       _disposed = true;
+      _agentsMdNoticeTimer?.cancel();
+      _agentsMdNoticeTimer = null;
       _activeLoop?.cancel();
       final comp = _approvalCompleter;
       _approvalCompleter = null;
@@ -79,6 +84,20 @@ class ChatController extends Notifier<ChatState> {
 
   void setMode(AgentMode mode) {
     state = state.copyWith(mode: mode);
+  }
+
+  /// Clears the "AGENTS.md reloaded" chip after a few seconds.
+  void _scheduleAgentsMdNoticeDismiss() {
+    _agentsMdNoticeTimer?.cancel();
+    _agentsMdNoticeTimer = Timer(const Duration(seconds: 6), () {
+      if (_disposed) return;
+      state = state.copyWith(clearAgentsMdNotice: true);
+    });
+  }
+
+  void dismissAgentsMdNotice() {
+    _agentsMdNoticeTimer?.cancel();
+    state = state.copyWith(clearAgentsMdNotice: true);
   }
 
   void resolvePendingApproval(bool approved) {
@@ -309,6 +328,162 @@ class ChatController extends Notifier<ChatState> {
     );
   }
 
+  /// `/init`: refreshes the project context summary and, additionally, asks the
+  /// model to draft `AGENTS.md` from the repository.
+  ///
+  /// The summary write is unchanged from before AGENTS.md support, so projects
+  /// that relied on `.codingagent/context/summary.md` keep working. The draft
+  /// is only written when no AGENTS.md exists or the user approves replacing
+  /// it; the starter stub that `StorageTreeInitializer` seeds counts as absent.
+  Future<void> _runInit() async {
+    final storage = await ref.read(storageControllerProvider.future);
+    final proj = ref.read(projectsControllerProvider).valueOrNull?.activeProject;
+    final resolved = ProjectStorageResolver.resolve(
+      repository: ref.read(storageRepositoryProvider),
+      storage: storage,
+      activeProject: proj,
+    );
+    final backend = resolved.backend;
+    final root = resolved.relativeRoot;
+    final projectName = proj?.name ?? 'workspace';
+
+    final summary = await RulesSkillsLoader(backend).generateProjectSummary(root);
+    _appendMessage(
+      ChatMessageRole.system,
+      'Generated project context:\n$summary',
+    );
+
+    final agentsPath = root.isEmpty ? 'AGENTS.md' : '$root/AGENTS.md';
+    final existing = await backend.exists(agentsPath)
+        ? await backend.readText(agentsPath)
+        : '';
+    if (existing.trim().isNotEmpty && !_isStarterStub(existing)) {
+      _approvalCompleter = Completer<bool>();
+      state = state.copyWith(
+        pendingApproval: ChatApprovalRequest(
+          id: 'apr_init_${DateTime.now().millisecondsSinceEpoch}',
+          toolName: 'write_file',
+          summary:
+              'Replace the existing $agentsPath with a freshly drafted one?\n'
+              'The current file is ${existing.length} characters.',
+        ),
+      );
+      final approved = await _approvalCompleter!.future;
+      if (!approved || _disposed) {
+        _appendMessage(
+          ChatMessageRole.system,
+          'Kept the existing AGENTS.md. The project context summary was still '
+          'refreshed.',
+        );
+        return;
+      }
+    }
+
+    final draft = await _draftAgentsMd(projectName: projectName, root: root);
+    if (draft == null || _disposed) return;
+
+    await backend.writeText(agentsPath, draft);
+    _agentsMdCache?.invalidate();
+    _appendMessage(
+      ChatMessageRole.system,
+      'Wrote $agentsPath — it applies from your next message.\n\n'
+      '```markdown\n$draft\n```',
+    );
+  }
+
+  /// A seeded starter file carries no project knowledge, so `/init` replaces it
+  /// without asking.
+  static bool _isStarterStub(String content) {
+    return content.contains('— Agent Rules') &&
+        content.contains('Follow existing project conventions.') &&
+        content.length < 400;
+  }
+
+  /// Asks the model for an AGENTS.md draft, grounded in the repository map.
+  Future<String?> _draftAgentsMd({
+    required String projectName,
+    required String root,
+  }) async {
+    final poolNotifier = ref.read(keyPoolControllerProvider.notifier);
+    final providers = await poolNotifier.buildActiveLlmEndpoints();
+    if (providers.isEmpty) {
+      _appendMessage(
+        ChatMessageRole.system,
+        'No model is configured, so AGENTS.md was not drafted. Add a key in '
+        'Settings → Models & keys, then run `/init` again.',
+      );
+      return null;
+    }
+
+    final storage = await ref.read(storageControllerProvider.future);
+    final proj = ref.read(projectsControllerProvider).valueOrNull?.activeProject;
+    final backend = ProjectStorageResolver.resolve(
+      repository: ref.read(storageRepositoryProvider),
+      storage: storage,
+      activeProject: proj,
+    ).backend;
+    final repoMap = await RepoMapBuilder.build(
+      backend,
+      projectRelativeRoot: root,
+    );
+
+    final router = _router ??= LlmRouter();
+    try {
+      final response = await router.chatCompletion(
+        providers: providers,
+        enableStreaming: false,
+        isCancelled: () => _disposed,
+        messages: [
+          {
+            'role': 'system',
+            'content':
+                'You write AGENTS.md files following the agents.md open spec. '
+                'Answer with Markdown only — no commentary, no code fence '
+                'around the whole document.',
+          },
+          {
+            'role': 'user',
+            'content':
+                'Write AGENTS.md for the project "$projectName" based on the '
+                'repository map below. Use these level-2 sections exactly: '
+                '"## Project Overview", "## Build & Test Commands", '
+                '"## Code Style", "## Conventions". Infer the real build and '
+                'test commands from the files you can see; where you cannot '
+                'tell, say so plainly rather than inventing one. Keep it under '
+                '60 lines.\n\n'
+                'Repository map:\n```\n$repoMap\n```',
+          },
+        ],
+      );
+
+      final text = response.content.trim();
+      if (text.isEmpty) {
+        _appendMessage(
+          ChatMessageRole.system,
+          'The model returned an empty AGENTS.md draft — nothing was written. '
+          'Run `/init` again to retry.',
+        );
+        return null;
+      }
+      return _stripOuterFence(text);
+    } catch (e) {
+      _appendMessage(
+        ChatMessageRole.system,
+        'Could not draft AGENTS.md ($e). The project context summary was still '
+        'refreshed — run `/init` again to retry the draft.',
+      );
+      return null;
+    }
+  }
+
+  /// Removes a ```markdown fence the model may have wrapped the whole file in.
+  static String _stripOuterFence(String text) {
+    final match = RegExp(
+      r'^```[a-zA-Z]*\s*\n([\s\S]*?)\n```$',
+    ).firstMatch(text.trim());
+    return (match != null ? match.group(1)! : text).trim();
+  }
+
   Future<void> _handleSlashCommand(String raw) async {
     final parts = raw.split(RegExp(r'\s+'));
     final cmd = parts.first.toLowerCase();
@@ -324,22 +499,7 @@ class ChatController extends Notifier<ChatState> {
       case '/clear':
         clearSession();
       case '/init':
-        final storage = await ref.read(storageControllerProvider.future);
-        final backend = ref
-            .read(storageRepositoryProvider)
-            .activeBackendFor(storage);
-        final proj = ref
-            .read(projectsControllerProvider)
-            .valueOrNull
-            ?.activeProject;
-        final root = proj != null && !proj.isExternal ? proj.path : '';
-        final summary = await RulesSkillsLoader(
-          backend,
-        ).generateProjectSummary(root);
-        _appendMessage(
-          ChatMessageRole.system,
-          'Generated project context:\n$summary',
-        );
+        await _runInit();
       case '/learn':
         if (rest.isEmpty) {
           _appendMessage(
@@ -528,7 +688,10 @@ class ChatController extends Notifier<ChatState> {
         projectRelativeRoot: projectRoot,
       );
       final pty = ref.read(ptyChannelProvider);
+      // Shared engine-scoped registry: built-ins plus anything else mounted
+      // into the capability surface for this engine session.
       final tools = AgentTools(
+        registry: ref.read(toolRegistryProvider),
         backend: backend,
         projectRelativeRoot: projectRoot,
         snapshots: snap,
@@ -549,6 +712,14 @@ class ChatController extends Notifier<ChatState> {
         },
       );
       final router = _router ??= LlmRouter(cooldownOnRateLimitSec: cooldownSec);
+      // The file open in the editor selects which nested AGENTS.md apply.
+      final activeFilePath = ref
+          .read(ideControllerProvider)
+          .valueOrNull
+          ?.activeTabPath;
+      final agentsCache = _agentsMdCache ??= AgentsMdCache(
+        AgentsMdLoader(backend),
+      );
       final loop = AgentLoop(
         router: router,
         tools: tools,
@@ -557,6 +728,8 @@ class ChatController extends Notifier<ChatState> {
         journal: SessionJournal(backend),
         projectRelativeRoot: projectRoot,
         projectName: projectName,
+        activeFilePath: activeFilePath,
+        agentsMdCache: agentsCache,
       );
       _activeLoop = loop;
 
@@ -622,6 +795,16 @@ class ChatController extends Notifier<ChatState> {
               }
             case 'waiting_cooldown':
               state = state.copyWith(waitingCooldownText: ev.text);
+            case 'agents_md_reloaded':
+              final sources =
+                  (ev.toolArgs?['sources'] as List?)?.length ?? 0;
+              state = state.copyWith(
+                agentsMdNotice: sources == 0
+                    ? 'AGENTS.md removed — instructions cleared'
+                    : 'AGENTS.md reloaded · $sources file(s)'
+                          '${ev.toolArgs?['truncated'] == true ? ' · truncated at 12 KB' : ''}',
+              );
+              _scheduleAgentsMdNoticeDismiss();
             case 'assistant_delta':
               if (streamingMsgId == null) {
                 streamingMsgId = _nextId();

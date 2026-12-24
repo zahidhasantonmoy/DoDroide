@@ -1,0 +1,63 @@
+appId: com.dodroide.app
+---
+# 01-smoke: App opens, top bar shows "DoDroide", engine chip green,
+# bottom navigation has all 6 items.
+#
+# SELECTORS: Maestro matches a selector against the WHOLE string, and Flutter
+# concatenates a widget's semantics label with its siblings' — the first nav
+# item reads "Projects\nTab 1 of 6", not "Projects". Bare substrings therefore
+# never match; every selector below is a regex, and `[\s\S]*` crosses the
+# newline (`.` does not match it).
+#
+# CURRENTLY FAILING, and correctly so: the shell's top bar emits NO
+# accessibility semantics — the hierarchy holds no node above y=283, so the
+# "DoDroide" title and the Engine chip are invisible to screen readers and to
+# this test alike. Wrapping them in Semantics() does not help, so the cause is
+# further up the shell. The assertions below are left in place to keep tracking
+# that defect; do not delete them to make the flow green.
+
+# Start app (no clearState — OPPO denies pm clear)
+- launchApp:
+    stopApp: false
+
+# A resume may land on a pushed screen; return to the Projects tab first so the
+# shell's own top bar is the one on screen.
+- extendedWaitUntil:
+    visible:
+      text: '.*Tab 1 of 6.*'
+    timeout: 20000
+- tapOn:
+    text: '.*Tab 1 of 6.*'
+- waitForAnimationToEnd:
+    timeout: 3000
+
+# Wait for the engine chip to be visible (green)
+- extendedWaitUntil:
+    visible:
+      text: '.*Engine.*'
+    timeout: 20000
+
+# Assert "DoDroide" text visible in top bar
+- assertVisible:
+    text: '.*DoDroide.*'
+
+# Assert all 6 bottom navigation items are visible
+- assertVisible:
+    text: '.*Projects[\s\S]*Tab 1 of 6.*'
+
+- assertVisible:
+    text: '.*Chat[\s\S]*Tab 2 of 6.*'
+
+- assertVisible:
+    text: '.*Code[\s\S]*Tab 3 of 6.*'
+
+- assertVisible:
+    text: '.*Terminal[\s\S]*Tab 4 of 6.*'
+
+- assertVisible:
+    text: '.*Browser[\s\S]*Tab 5 of 6.*'
+
+- assertVisible:
+    text: '.*More[\s\S]*Tab 6 of 6.*'
+
+- takeScreenshot: screenshots/01-smoke

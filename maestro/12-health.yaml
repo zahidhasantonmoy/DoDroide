@@ -1,0 +1,53 @@
+appId: com.dodroide.app
+---
+# 12-health: Open the health check screen (from the server chip or Settings).
+# Assert the status banner renders and each check row has a green/amber/red chip.
+# Tap Re-check and assert the list refreshes without crash.
+
+# Start app
+- launchApp:
+    stopApp: false
+
+# Wait for engine chip
+- extendedWaitUntil:
+    visible: "Engine"
+    timeout: 10000
+
+# Navigate to Health Check (via More menu)
+- tapOn: "More"
+
+- tapOn: "Permission Health Check"
+
+# Assert screen title
+- assertVisible:
+    text: "Permission Health Check"
+
+# Assert status banner renders (All good or N issues)
+- assertVisible:
+    textContains: "All good"
+
+# OR assert the issues count line (if not all green)
+- assertVisible:
+    textContains: "issues"
+
+# Assert OK count line
+- assertVisible:
+    textContains: "OK"
+
+# Assert row chips are visible (at least one row title with chip)
+- assertVisible:
+    textContains: "Embedded engine"
+
+# Tap Re-check button
+- assertVisible:
+    label: "Re-check"
+
+- tapOn: "Re-check"
+
+# After re-check, assert banner updated or OK still present
+- assertVisible:
+    textContains: "OK"
+
+# Assert no crash occurred (screen still responsive)
+- assertVisible:
+    text: "Permission Health Check"
