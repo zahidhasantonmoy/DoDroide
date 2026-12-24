@@ -88,54 +88,15 @@ class _NewProjectBottomSheetState extends ConsumerState<NewProjectBottomSheet> {
       padding: EdgeInsets.only(bottom: bottomInset),
       child: Align(
         alignment: Alignment.bottomCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: Container(
-            decoration: BoxDecoration(
-              color: c.surfaceContainer,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(CadenceSpacing.radiusLg),
-              ),
-              border: Border.all(color: c.outline, width: 1),
-            ),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: c.outlineVariant,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          l10n.t('newProject'),
-                          style: CadenceTypography.headlineMd.copyWith(
-                            color: c.onSurface,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        constraints: const BoxConstraints(
-                          minWidth: 48,
-                          minHeight: 48,
-                        ),
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: Icon(Icons.close, color: c.onSurfaceVariant),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
+        child: BottomSheetShell(
+          title: l10n.t('newProject'),
+          onClose: () => Navigator.of(context).pop(),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                   _SourceCard(
                     title: l10n.t('sourceEmpty'),
                     subtitle: l10n.t('sourceEmptySub'),
@@ -304,8 +265,7 @@ class _NewProjectBottomSheetState extends ConsumerState<NewProjectBottomSheet> {
             ),
           ),
         ),
-      ),
-    );
+      );
   }
 }
 

@@ -27,8 +27,8 @@ class CadenceButton extends StatelessWidget {
     final (bg, fg, border) = switch (variant) {
       CadenceButtonVariant.primary => (c.primary, c.onPrimary, c.primary),
       CadenceButtonVariant.secondary => (
-        c.surfaceContainer,
-        c.onSurface,
+        c.secondary,
+        c.onSecondary,
         c.outlineVariant,
       ),
       CadenceButtonVariant.destructive => (c.error, c.onError, c.error),
@@ -42,10 +42,10 @@ class CadenceButton extends StatelessWidget {
           backgroundColor: bg,
           foregroundColor: fg,
           elevation: 0,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           side: BorderSide(color: border, width: 1),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(CadenceSpacing.radiusSm),
+            borderRadius: BorderRadius.circular(CadenceSpacing.radiusDefault),
           ),
         ),
         child: Row(
@@ -69,7 +69,16 @@ class CadenceButton extends StatelessWidget {
   }
 }
 
-enum CadenceChipTone { neutral, primary, success, warning, error }
+enum CadenceChipTone {
+  neutral,
+  primary,
+  success,
+  warning,
+  error,
+  plan,
+  ask,
+  build,
+}
 
 class CadenceStatusChip extends StatelessWidget {
   const CadenceStatusChip({
@@ -77,61 +86,254 @@ class CadenceStatusChip extends StatelessWidget {
     required this.label,
     this.icon,
     this.tone = CadenceChipTone.neutral,
+    this.showDot = false,
   });
 
   final String label;
   final IconData? icon;
   final CadenceChipTone tone;
+  final bool showDot;
 
   @override
   Widget build(BuildContext context) {
     final c = context.cadence;
-    final (bg, fg, border) = switch (tone) {
+    final (bg, fg, border, dot) = switch (tone) {
       CadenceChipTone.neutral => (
         c.surfaceContainerHigh,
         c.onSurfaceVariant,
         c.outlineVariant,
+        c.onSurfaceVariant,
       ),
       CadenceChipTone.primary => (
         c.primaryContainer,
         c.onPrimaryContainer,
         c.primary,
+        c.accent,
       ),
       CadenceChipTone.success => (
         c.successContainer,
         c.onSuccessContainer,
-        c.success,
+        c.outlineVariant,
+        c.onSuccessContainer,
       ),
       CadenceChipTone.warning => (
         c.warningContainer,
         c.onWarningContainer,
-        c.warning,
+        c.outlineVariant,
+        c.onWarningContainer,
       ),
-      CadenceChipTone.error => (c.errorContainer, c.onErrorContainer, c.error),
+      CadenceChipTone.error => (
+        c.errorContainer,
+        c.onErrorContainer,
+        c.outlineVariant,
+        c.onErrorContainer,
+      ),
+      CadenceChipTone.plan => (
+        c.modePlanContainer,
+        c.onModePlanContainer,
+        c.modePlan,
+        c.modePlan,
+      ),
+      CadenceChipTone.ask => (
+        c.modeAskContainer,
+        c.onModeAskContainer,
+        c.modeAsk,
+        c.modeAsk,
+      ),
+      CadenceChipTone.build => (
+        c.modeBuildContainer,
+        c.onModeBuildContainer,
+        c.modeBuild,
+        c.modeBuild,
+      ),
     };
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(CadenceSpacing.radiusXs),
+        borderRadius: BorderRadius.circular(CadenceSpacing.radiusFull),
         border: Border.all(color: border, width: 1),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (icon != null) ...[
-            Icon(icon, size: 14, color: fg),
+          if (showDot) ...[
+            Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 5),
+          ] else if (icon != null) ...[
+            Icon(icon, size: 13, color: fg),
             const SizedBox(width: 4),
           ],
-          Text(label, style: CadenceTypography.labelSm.copyWith(color: fg)),
+          Text(
+            label,
+            style: CadenceTypography.labelSm.copyWith(
+              color: fg,
+              fontSize: 11.5,
+            ),
+          ),
         ],
       ),
     );
   }
 }
 
-/// Reusable empty/error/recovery state card matching Stitch States Board.
+/// Pill badge displaying a git branch name in Spline Sans Mono.
+class GitBranchPill extends StatelessWidget {
+  const GitBranchPill({super.key, required this.branch, this.onTap});
+
+  final String branch;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.cadence;
+    final content = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: c.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(CadenceSpacing.radiusFull),
+        border: Border.all(color: c.outlineVariant, width: 1),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.fork_right,
+            size: 13,
+            color: c.onSurfaceVariant,
+          ),
+          const SizedBox(width: 3),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 96),
+            child: Text(
+              branch,
+              style: CadenceTypography.monoSm.copyWith(
+                color: c.onSurface,
+                fontSize: 11.5,
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (onTap == null) return content;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(CadenceSpacing.radiusFull),
+      child: content,
+    );
+  }
+}
+
+/// Standard bottom sheet container matching DoDroide Dark Design System specs:
+/// `#1C2128` surface, `16px` top corners, `1px` outline border, centered drag handle.
+class BottomSheetShell extends StatelessWidget {
+  const BottomSheetShell({
+    super.key,
+    required this.title,
+    required this.child,
+    this.leading,
+    this.onClose,
+    this.maxHeightFactor = 0.85,
+  });
+
+  final String title;
+  final Widget child;
+  final Widget? leading;
+  final VoidCallback? onClose;
+  final double maxHeightFactor;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.cadence;
+    final maxHeight = MediaQuery.sizeOf(context).height * maxHeightFactor;
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxHeight, maxWidth: 520),
+      child: Container(
+        decoration: BoxDecoration(
+          color: c.surfaceContainer,
+          borderRadius: const BorderRadius.vertical(
+            top: Radius.circular(CadenceSpacing.radiusLg),
+          ),
+          border: Border(
+            top: BorderSide(color: c.outlineVariant, width: 1),
+            left: BorderSide(color: c.outlineVariant, width: 1),
+            right: BorderSide(color: c.outlineVariant, width: 1),
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 12, 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: c.outlineVariant,
+                      borderRadius: BorderRadius.circular(
+                        CadenceSpacing.radiusFull,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      if (leading != null) ...[
+                        leading!,
+                        const SizedBox(width: 8),
+                      ],
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: CadenceTypography.titleMd.copyWith(
+                            color: c.onSurface,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Close',
+                        constraints: const BoxConstraints(
+                          minWidth: 36,
+                          minHeight: 36,
+                        ),
+                        padding: EdgeInsets.zero,
+                        onPressed:
+                            onClose ?? () => Navigator.of(context).pop(),
+                        icon: Icon(
+                          Icons.close,
+                          size: 18,
+                          color: c.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            Divider(color: c.outlineVariant, height: 1),
+            Flexible(child: child),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Reusable empty/error/recovery state card matching DoDroide Dark Design System.
 class CadenceStateCard extends StatelessWidget {
   const CadenceStateCard({
     super.key,
@@ -162,7 +364,7 @@ class CadenceStateCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: c.surfaceContainer,
+        color: c.surfaceContainerLow,
         borderRadius: BorderRadius.circular(CadenceSpacing.radiusMd),
         border: Border.all(color: borderColor, width: 1),
       ),
@@ -173,13 +375,13 @@ class CadenceStateCard extends StatelessWidget {
           Row(
             children: [
               if (icon != null) ...[
-                Icon(icon, size: 20, color: c.primary),
+                Icon(icon, size: 20, color: c.accent),
                 const SizedBox(width: 8),
               ],
               Expanded(
                 child: Text(
                   title,
-                  style: CadenceTypography.titleLg.copyWith(color: c.onSurface),
+                  style: CadenceTypography.titleMd.copyWith(color: c.onSurface),
                 ),
               ),
               if (badgeLabel != null)
@@ -248,7 +450,7 @@ class ErrorAlertBanner extends StatelessWidget {
                 children: [
                   Text(
                     error.title,
-                    style: CadenceTypography.titleMd.copyWith(color: fg),
+                    style: CadenceTypography.titleSm.copyWith(color: fg),
                   ),
                   Text(
                     error.message,
@@ -266,7 +468,7 @@ class ErrorAlertBanner extends StatelessWidget {
                 child: TextButton(
                   onPressed: action.onTap,
                   style: TextButton.styleFrom(
-                    minimumSize: const Size(48, 48),
+                    minimumSize: const Size(44, 44),
                     foregroundColor: fg,
                   ),
                   child: Text(
@@ -278,14 +480,14 @@ class ErrorAlertBanner extends StatelessWidget {
             if (error.technicalDetails != null)
               IconButton(
                 tooltip: l10n.t('errorAlertDetails'),
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
                 onPressed: () => _showDiagnostics(context, error),
                 icon: Icon(Icons.info_outline, color: fg, size: 20),
               ),
             if (error.dismissible)
               IconButton(
                 tooltip: l10n.t('errorAlertDismiss'),
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
                 onPressed: onDismiss,
                 icon: Icon(Icons.close, color: fg, size: 20),
               ),
@@ -308,7 +510,7 @@ class ErrorAlertBanner extends StatelessWidget {
         ),
         title: Text(
           error.title,
-          style: CadenceTypography.titleLg.copyWith(color: c.onSurface),
+          style: CadenceTypography.titleMd.copyWith(color: c.onSurface),
         ),
         content: SingleChildScrollView(
           child: SelectableText(

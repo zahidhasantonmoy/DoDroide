@@ -10,11 +10,28 @@ class CadenceSpacing {
   static const double md = 12;
   static const double lg = 16;
   static const double xl = 24;
-  static const double touchTarget = 48;
+  static const double gutterXs = 4;
+  static const double gutterSm = 8;
+  static const double gutterMd = 16;
+  static const double gutterLg = 24;
+  static const double gutterXl = 32;
+  static const double pageMargin = 16;
+  static const double touchTarget = 44;
+
   static const double radiusXs = 4;
-  static const double radiusSm = 6;
-  static const double radiusMd = 8;
-  static const double radiusLg = 12;
+  static const double radiusSm = 8;
+  static const double radiusDefault = 8;
+  static const double radiusMd = 12;
+  static const double radiusLg = 16;
+  static const double radiusFull = 9999;
+}
+
+class CadenceMotion {
+  const CadenceMotion._();
+  static const Duration stateChange = Duration(milliseconds: 100);
+  static const Duration accordionToggle = Duration(milliseconds: 180);
+  static const Duration surfaceEnter = Duration(milliseconds: 220);
+  static const Curve standardCurve = Cubic(0.2, 0, 0, 1);
 }
 
 class CadenceTheme {
@@ -52,6 +69,7 @@ class CadenceTheme {
       scaffoldBackgroundColor: c.surface,
       fontFamily: CadenceTypography.bodyFamily,
       textTheme: TextTheme(
+        displayLarge: CadenceTypography.displayLg.copyWith(color: c.onSurface),
         headlineLarge: CadenceTypography.headlineLg.copyWith(
           color: c.onSurface,
         ),
@@ -60,6 +78,7 @@ class CadenceTheme {
         ),
         titleLarge: CadenceTypography.titleLg.copyWith(color: c.onSurface),
         titleMedium: CadenceTypography.titleMd.copyWith(color: c.onSurface),
+        titleSmall: CadenceTypography.titleSm.copyWith(color: c.onSurface),
         bodyMedium: CadenceTypography.bodyMd.copyWith(color: c.onSurface),
         bodySmall: CadenceTypography.bodySm.copyWith(color: c.onSurfaceVariant),
         labelLarge: CadenceTypography.labelLg.copyWith(color: c.onSurface),
@@ -70,7 +89,7 @@ class CadenceTheme {
       cardTheme: CardThemeData(
         elevation: 0,
         margin: EdgeInsets.zero,
-        color: c.surfaceContainer,
+        color: c.surfaceContainerLow,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(CadenceSpacing.radiusMd),
           side: BorderSide(color: c.outlineVariant, width: 1),
@@ -83,22 +102,25 @@ class CadenceTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: c.surfaceContainerLow,
+        fillColor: c.surfaceContainerLowest,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 12,
-          vertical: 14,
+          vertical: 12,
+        ),
+        hintStyle: CadenceTypography.bodyMd.copyWith(
+          color: c.onSurfaceVariant,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(CadenceSpacing.radiusSm),
-          borderSide: BorderSide(color: c.outline),
+          borderRadius: BorderRadius.circular(CadenceSpacing.radiusDefault),
+          borderSide: BorderSide(color: c.outlineVariant),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(CadenceSpacing.radiusSm),
-          borderSide: BorderSide(color: c.outline),
+          borderRadius: BorderRadius.circular(CadenceSpacing.radiusDefault),
+          borderSide: BorderSide(color: c.outlineVariant),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(CadenceSpacing.radiusSm),
-          borderSide: BorderSide(color: c.primary, width: 2),
+          borderRadius: BorderRadius.circular(CadenceSpacing.radiusDefault),
+          borderSide: BorderSide(color: c.accent, width: 1.5),
         ),
       ),
       extensions: [c],

@@ -69,8 +69,8 @@ class ChatMarkdownView extends StatelessWidget {
       height: 1.45,
     );
     final codeStyle = CadenceTypography.monoSm.copyWith(
-      color: c.primary,
-      backgroundColor: c.surfaceContainerHigh,
+      color: c.onModePlanContainer,
+      backgroundColor: c.surfaceContainerLowest,
     );
     final boldStyle = baseStyle.copyWith(fontWeight: FontWeight.w700);
 
@@ -135,19 +135,20 @@ class _CodeBlockCardState extends State<_CodeBlockCard> {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: c.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(CadenceSpacing.radiusSm),
+        color: c.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(CadenceSpacing.radiusDefault),
         border: Border.all(color: c.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(
-              color: c.surfaceContainerHigh,
+              color: c.surfaceContainer,
+              border: Border(bottom: BorderSide(color: c.outlineVariant)),
               borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(CadenceSpacing.radiusSm - 1),
+                top: Radius.circular(CadenceSpacing.radiusDefault - 1),
               ),
             ),
             child: Row(
@@ -161,6 +162,7 @@ class _CodeBlockCardState extends State<_CodeBlockCard> {
                 const Spacer(),
                 InkWell(
                   onTap: _copy,
+                  borderRadius: BorderRadius.circular(CadenceSpacing.radiusXs),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 6,
@@ -170,15 +172,20 @@ class _CodeBlockCardState extends State<_CodeBlockCard> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
-                          _copied ? Icons.check : Icons.copy,
-                          size: 14,
-                          color: _copied ? c.success : c.onSurfaceVariant,
+                          _copied ? Icons.check : Icons.content_copy,
+                          size: 13,
+                          color: _copied
+                              ? c.onSuccessContainer
+                              : c.onSurfaceVariant,
                         ),
                         const SizedBox(width: 4),
                         Text(
                           _copied ? 'Copied' : 'Copy',
-                          style: CadenceTypography.monoSm.copyWith(
-                            color: _copied ? c.success : c.onSurfaceVariant,
+                          style: CadenceTypography.labelSm.copyWith(
+                            color: _copied
+                                ? c.onSuccessContainer
+                                : c.onSurfaceVariant,
+                            fontSize: 11,
                           ),
                         ),
                       ],
@@ -195,7 +202,7 @@ class _CodeBlockCardState extends State<_CodeBlockCard> {
               widget.code,
               style: CadenceTypography.monoSm.copyWith(
                 color: c.onSurface,
-                height: 1.4,
+                height: 1.45,
               ),
             ),
           ),

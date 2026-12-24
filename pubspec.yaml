@@ -36,15 +36,12 @@ flutter:
   assets:
     - assets/i18n/en.json
   fonts:
-    - family: AlbertSans
+    - family: RedHatText
       fonts:
-        - asset: assets/fonts/AlbertSans-SemiBold.ttf
-          weight: 600
-    - family: Commissioner
+        - asset: assets/fonts/RedHatText-SemiBold.ttf
+    - family: InstrumentSans
       fonts:
-        - asset: assets/fonts/Commissioner-Regular.ttf
-          weight: 400
+        - asset: assets/fonts/InstrumentSans-Regular.ttf
     - family: SplineSansMono
       fonts:
         - asset: assets/fonts/SplineSansMono-Regular.ttf
-          weight: 400

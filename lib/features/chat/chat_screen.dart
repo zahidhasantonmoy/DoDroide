@@ -5,6 +5,7 @@ import '../../core/theme/cadence_theme.dart';
 import '../../core/theme/cadence_typography.dart';
 import '../../core/widgets/cadence_widgets.dart';
 import '../../engine/agent_loop.dart';
+import '../projects/projects_controller.dart';
 import 'chat_controller.dart';
 import 'chat_markdown_view.dart';
 import 'chat_models.dart';
@@ -176,15 +177,125 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         ? SlashCommandRegistry.filter(_slashQuery, skills: _skills)
         : const <SlashCommandEntry>[];
 
+    final activeProject = ref.watch(
+      projectsControllerProvider.select((s) {
+        final data = s.valueOrNull;
+        if (data == null || data.activeProjectId == null) return null;
+        for (final p in data.projects) {
+          if (p.id == data.activeProjectId) return p;
+        }
+        return null;
+      }),
+    );
+
+    final (statusLabel, statusTone) = state.pendingApproval != null
+        ? ('Waiting', CadenceChipTone.warning)
+        : state.isRunning
+        ? ('Working', CadenceChipTone.success)
+        : ('Ready', CadenceChipTone.neutral);
+
     return Column(
       children: [
+        // Contextual Chat Top Bar (Project | Branch | Status | Kebab)
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: c.surfaceContainer,
+            border: Border(bottom: BorderSide(color: c.outlineVariant)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        activeProject?.name ?? 'DoDroide',
+                        style: CadenceTypography.titleSm.copyWith(
+                          color: c.onSurface,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (activeProject != null) ...[
+                      const SizedBox(width: 8),
+                      GitBranchPill(branch: activeProject.branch),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              CadenceStatusChip(
+                label: statusLabel,
+                showDot: true,
+                tone: statusTone,
+              ),
+              const SizedBox(width: 2),
+              PopupMenuButton<String>(
+                tooltip: 'Chat options',
+                color: c.surfaceContainerHigh,
+                constraints: const BoxConstraints(minWidth: 180),
+                padding: EdgeInsets.zero,
+                icon: Icon(
+                  Icons.more_vert,
+                  size: 19,
+                  color: c.onSurfaceVariant,
+                ),
+                onSelected: (value) {
+                  final notifier = ref.read(chatControllerProvider.notifier);
+                  if (value == 'github') {
+                    context.go('/github');
+                  } else if (value == 'new') {
+                    notifier.clearSession();
+                  } else if (value == 'compact') {
+                    notifier.compactNow();
+                  } else if (value == 'undo') {
+                    notifier.undoLast();
+                  } else if (value == 'redo') {
+                    notifier.redoLast();
+                  } else if (value == 'context') {
+                    setState(() => _showContextStrip = !_showContextStrip);
+                  }
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(
+                    value: 'github',
+                    child: Text('GitHub'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'new',
+                    child: Text('New chat'),
+                  ),
+                  PopupMenuItem(
+                    value: 'compact',
+                    child: Text('Compact (${state.tokenUsagePct}%)'),
+                  ),
+                  if (state.undoCount > 0)
+                    const PopupMenuItem(
+                      value: 'undo',
+                      child: Text('Undo last edit'),
+                    ),
+                  const PopupMenuItem(
+                    value: 'redo',
+                    child: Text('Redo last edit'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'context',
+                    child: Text('Context controls'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+
         // Ultra-thin active provider / switching strip (only shown when active)
         if (state.switchingStatus != null ||
             (state.isRunning && state.activeProviderLabel != null))
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-            color: c.surfaceContainer,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+            color: c.surfaceContainerLow,
             child: Row(
               children: [
                 if (state.activeProviderLabel != null)
@@ -192,7 +303,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     child: Text(
                       state.activeProviderLabel!,
                       style: CadenceTypography.monoSm.copyWith(
-                        color: c.primary,
+                        color: c.accent,
+                        fontSize: 11,
                       ),
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -203,7 +315,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     child: Text(
                       state.switchingStatus!,
                       style: CadenceTypography.monoSm.copyWith(
-                        color: c.warning,
+                        color: c.onWarningContainer,
+                        fontSize: 11,
                       ),
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -214,9 +327,43 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     'Streaming…',
                     style: CadenceTypography.monoSm.copyWith(
                       color: c.onSurfaceVariant,
+                      fontSize: 11,
                     ),
                   ),
                 ],
+              ],
+            ),
+          ),
+
+        // AGENTS.md hot-reload indicator — instruction files changed and the
+        // new merge is already in effect for this turn.
+        if (state.agentsMdNotice != null)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            color: c.primaryContainer,
+            child: Row(
+              children: [
+                Icon(Icons.rule_folder_outlined, size: 14, color: c.onPrimaryContainer),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    state.agentsMdNotice!,
+                    style: CadenceTypography.monoSm.copyWith(
+                      color: c.onPrimaryContainer,
+                    ),
+                  ),
+                ),
+                InkWell(
+                  onTap: () => ref
+                      .read(chatControllerProvider.notifier)
+                      .dismissAgentsMdNotice(),
+                  child: Icon(
+                    Icons.close,
+                    size: 14,
+                    color: c.onPrimaryContainer,
+                  ),
+                ),
               ],
             ),
           ),
@@ -254,31 +401,90 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           child: RepaintBoundary(
             child: state.messages.isEmpty
                 ? Center(
-                    child: Padding(
+                    child: SingleChildScrollView(
                       padding: const EdgeInsets.all(24),
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 480),
-                        child: CadenceStateCard(
-                          title: 'Start a new session',
-                          description:
-                              'Ask DoDroide to inspect files, apply patches, or plan a refactor. Use /init, /compact, /undo, /learn.',
-                          badgeLabel: state.mode.name.toUpperCase(),
-                          badgeTone: CadenceChipTone.primary,
-                          icon: Icons.smart_toy_outlined,
-                          actions: [
-                            CadenceButton(
-                              label: '/init',
-                              variant: CadenceButtonVariant.secondary,
-                              onPressed: () => ref
-                                  .read(chatControllerProvider.notifier)
-                                  .sendMessage('/init'),
+                        constraints: const BoxConstraints(maxWidth: 420),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 48,
+                              height: 48,
+                              decoration: BoxDecoration(
+                                color: c.primaryContainer,
+                                borderRadius: BorderRadius.circular(
+                                  CadenceSpacing.radiusMd,
+                                ),
+                                border: Border.all(color: c.primary),
+                              ),
+                              child: Icon(
+                                Icons.smart_toy_outlined,
+                                size: 24,
+                                color: c.onPrimaryContainer,
+                              ),
                             ),
-                            CadenceButton(
-                              label: '/compact',
-                              variant: CadenceButtonVariant.secondary,
-                              onPressed: () => ref
-                                  .read(chatControllerProvider.notifier)
-                                  .compactNow(),
+                            const SizedBox(height: 16),
+                            Text(
+                              'What are we building?',
+                              textAlign: TextAlign.center,
+                              style: CadenceTypography.displayLgMobile
+                                  .copyWith(color: c.onSurface),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Type / for skills',
+                              style: CadenceTypography.bodySm.copyWith(
+                                color: c.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                _StarterPromptChip(
+                                  icon: Icons.bug_report_outlined,
+                                  iconColor: c.onErrorContainer,
+                                  label: 'Fix this bug',
+                                  onTap: () => ref
+                                      .read(chatControllerProvider.notifier)
+                                      .sendMessage('Help me find and fix a bug in this project.'),
+                                ),
+                                _StarterPromptChip(
+                                  icon: Icons.science_outlined,
+                                  iconColor: c.onSuccessContainer,
+                                  label: 'Add a test',
+                                  onTap: () => ref
+                                      .read(chatControllerProvider.notifier)
+                                      .sendMessage('Add unit tests for the recent changes.'),
+                                ),
+                                _StarterPromptChip(
+                                  icon: Icons.web_outlined,
+                                  iconColor: c.onModePlanContainer,
+                                  label: 'Build a landing page',
+                                  onTap: () => ref
+                                      .read(chatControllerProvider.notifier)
+                                      .sendMessage('Build a clean responsive landing page.'),
+                                ),
+                                _StarterPromptChip(
+                                  icon: Icons.terminal,
+                                  iconColor: c.accent,
+                                  label: '/init',
+                                  onTap: () => ref
+                                      .read(chatControllerProvider.notifier)
+                                      .sendMessage('/init'),
+                                ),
+                                _StarterPromptChip(
+                                  icon: Icons.compress,
+                                  iconColor: c.onSurfaceVariant,
+                                  label: '/compact',
+                                  onTap: () => ref
+                                      .read(chatControllerProvider.notifier)
+                                      .compactNow(),
+                                ),
+                              ],
                             ),
                           ],
                         ),
@@ -287,7 +493,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   )
                 : ListView.builder(
                     controller: _scrollCtrl,
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(14),
                     itemCount: state.messages.length,
                     itemBuilder: (context, idx) =>
                         _MessageBubble(message: state.messages[idx]),
@@ -300,7 +506,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
             child: Container(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: c.warningContainer,
                 borderRadius: BorderRadius.circular(CadenceSpacing.radiusMd),
@@ -309,39 +515,60 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Approval needed: ${state.pendingApproval!.toolName}',
-                    style: CadenceTypography.titleMd.copyWith(
-                      color: c.onWarningContainer,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    state.pendingApproval!.summary,
-                    style: CadenceTypography.monoSm.copyWith(
-                      color: c.onWarningContainer,
-                    ),
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 10),
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      CadenceButton(
-                        label: 'Deny',
-                        variant: CadenceButtonVariant.destructive,
-                        onPressed: () => ref
-                            .read(chatControllerProvider.notifier)
-                            .resolvePendingApproval(false),
+                      Icon(
+                        Icons.verified_user_outlined,
+                        size: 20,
+                        color: c.onWarningContainer,
                       ),
                       const SizedBox(width: 8),
-                      CadenceButton(
-                        label: 'Approve',
-                        icon: Icons.check,
-                        onPressed: () => ref
-                            .read(chatControllerProvider.notifier)
-                            .resolvePendingApproval(true),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Approval needed: ${state.pendingApproval!.toolName}',
+                              style: CadenceTypography.titleSm.copyWith(
+                                color: c.onWarningContainer,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              state.pendingApproval!.summary,
+                              style: CadenceTypography.monoSm.copyWith(
+                                color: c.onWarningContainer,
+                              ),
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: CadenceButton(
+                          label: 'Deny',
+                          variant: CadenceButtonVariant.secondary,
+                          onPressed: () => ref
+                              .read(chatControllerProvider.notifier)
+                              .resolvePendingApproval(false),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: CadenceButton(
+                          label: 'Approve',
+                          icon: Icons.check,
+                          onPressed: () => ref
+                              .read(chatControllerProvider.notifier)
+                              .resolvePendingApproval(true),
+                        ),
                       ),
                     ],
                   ),
@@ -525,11 +752,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             ),
           ),
 
-        // Compact composer bar: [Mode ▾] [Attach] [TextField] [⋯] [Send/Stop]
+        // Compact Stitch composer bar: [Mode Pill ▾] [/] [Image] [TextField] [Send/Stop]
         Container(
-          padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
           decoration: BoxDecoration(
-            color: c.surfaceContainerLow,
+            color: c.surfaceContainer,
             border: Border(top: BorderSide(color: c.outlineVariant)),
           ),
           child: Row(
@@ -540,19 +767,36 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 onChanged: (m) =>
                     ref.read(chatControllerProvider.notifier).setMode(m),
               ),
-              const SizedBox(width: 2),
-              IconButton(
+              const SizedBox(width: 4),
+              _ComposerIconBtn(
+                tooltip: 'Skills menu (/)',
+                onPressed: state.isRunning
+                    ? null
+                    : () {
+                        _inputCtrl.text = '/';
+                        _inputCtrl.selection = const TextSelection.collapsed(
+                          offset: 1,
+                        );
+                      },
+                child: Text(
+                  '/',
+                  style: CadenceTypography.monoMd.copyWith(
+                    color: c.onSurface,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              _ComposerIconBtn(
                 tooltip: 'Attach file or image',
-                constraints: const BoxConstraints(minWidth: 34, minHeight: 38),
-                padding: EdgeInsets.zero,
                 onPressed: state.isRunning ? null : _showAttachSheet,
-                icon: Icon(
-                  Icons.attach_file,
-                  size: 19,
+                child: Icon(
+                  Icons.image_outlined,
+                  size: 18,
                   color: c.onSurfaceVariant,
                 ),
               ),
-              const SizedBox(width: 2),
+              const SizedBox(width: 4),
               Expanded(
                 child: TextField(
                   controller: _inputCtrl,
@@ -561,7 +805,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   textInputAction: TextInputAction.send,
                   onSubmitted: (_) => _send(),
                   decoration: const InputDecoration(
-                    hintText: 'Ask agent, @file, or /cmd…',
+                    hintText: 'Ask DoDroide…',
                     isDense: true,
                     contentPadding: EdgeInsets.symmetric(
                       horizontal: 10,
@@ -570,32 +814,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   ),
                 ),
               ),
-              const SizedBox(width: 4),
-              IconButton(
-                tooltip: 'Context & actions',
-                constraints: const BoxConstraints(minWidth: 36, minHeight: 38),
-                padding: EdgeInsets.zero,
-                onPressed: () =>
-                    setState(() => _showContextStrip = !_showContextStrip),
-                icon: Icon(
-                  Icons.more_horiz,
-                  size: 20,
-                  color: _showContextStrip ? c.primary : c.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(width: 2),
+              const SizedBox(width: 6),
               if (state.isRunning)
                 IconButton.filled(
                   tooltip: 'Stop',
                   style: IconButton.styleFrom(
                     backgroundColor: c.error,
                     foregroundColor: c.onError,
-                    minimumSize: const Size(38, 38),
+                    minimumSize: const Size(40, 40),
                     padding: EdgeInsets.zero,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(
+                        CadenceSpacing.radiusDefault,
+                      ),
+                    ),
                   ),
                   onPressed: () =>
                       ref.read(chatControllerProvider.notifier).stopRun(),
-                  icon: const Icon(Icons.stop, size: 18),
+                  icon: const Icon(Icons.stop, size: 19),
                 )
               else
                 IconButton.filled(
@@ -603,16 +839,107 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   style: IconButton.styleFrom(
                     backgroundColor: c.primary,
                     foregroundColor: c.onPrimary,
-                    minimumSize: const Size(38, 38),
+                    minimumSize: const Size(40, 40),
                     padding: EdgeInsets.zero,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(
+                        CadenceSpacing.radiusDefault,
+                      ),
+                    ),
                   ),
                   onPressed: _send,
-                  icon: const Icon(Icons.send, size: 18),
+                  icon: const Icon(Icons.arrow_upward, size: 19),
                 ),
             ],
           ),
         ),
       ],
+    );
+  }
+}
+
+class _StarterPromptChip extends StatelessWidget {
+  const _StarterPromptChip({
+    required this.icon,
+    required this.iconColor,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.cadence;
+    return Material(
+      color: c.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(CadenceSpacing.radiusFull),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(CadenceSpacing.radiusFull),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(CadenceSpacing.radiusFull),
+            border: Border.all(color: c.outlineVariant, width: 1),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 16, color: iconColor),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  style: CadenceTypography.labelLg.copyWith(color: c.onSurface),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ComposerIconBtn extends StatelessWidget {
+  const _ComposerIconBtn({
+    required this.tooltip,
+    required this.onPressed,
+    required this.child,
+  });
+
+  final String tooltip;
+  final VoidCallback? onPressed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.cadence;
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: c.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(CadenceSpacing.radiusDefault),
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(CadenceSpacing.radiusDefault),
+          child: Container(
+            width: 38,
+            height: 40,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(CadenceSpacing.radiusDefault),
+              border: Border.all(color: c.outlineVariant, width: 1),
+            ),
+            child: child,
+          ),
+        ),
+      ),
     );
   }
 }
@@ -624,209 +951,469 @@ class _ModeDropdownChip extends StatelessWidget {
   final ValueChanged<AgentMode> onChanged;
 
   static String _labelFor(AgentMode m) => switch (m) {
-    AgentMode.fast => 'Fast',
+    AgentMode.fast => 'Build',
     AgentMode.planning => 'Plan',
     AgentMode.ask => 'Ask',
   };
 
+  void _showModeSheet(BuildContext context) {
+    final c = context.cadence;
+    final options = [
+      (
+        AgentMode.planning,
+        'Plan',
+        'Outline steps and inspect code without editing.',
+        c.modePlan,
+      ),
+      (
+        AgentMode.ask,
+        'Ask',
+        'Answer questions about files and terminal logs.',
+        c.modeAsk,
+      ),
+      (
+        AgentMode.fast,
+        'Build',
+        'Edit files, run commands, and auto-repair errors.',
+        c.modeBuild,
+      ),
+    ];
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Align(
+        alignment: Alignment.bottomCenter,
+        child: BottomSheetShell(
+          title: 'Select agent mode',
+          onClose: () => Navigator.of(ctx).pop(),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final (value, title, desc, dotColor) in options)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Material(
+                      color: mode == value
+                          ? c.surfaceContainerHighest
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(
+                        CadenceSpacing.radiusDefault,
+                      ),
+                      child: InkWell(
+                        onTap: () {
+                          Navigator.of(ctx).pop();
+                          onChanged(value);
+                        },
+                        borderRadius: BorderRadius.circular(
+                          CadenceSpacing.radiusDefault,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                width: 10,
+                                height: 10,
+                                margin: const EdgeInsets.only(top: 4),
+                                decoration: BoxDecoration(
+                                  color: dotColor,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      title,
+                                      style: CadenceTypography.titleSm.copyWith(
+                                        color: c.onSurface,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      desc,
+                                      style: CadenceTypography.bodySm.copyWith(
+                                        color: c.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (mode == value)
+                                Icon(
+                                  Icons.check,
+                                  size: 18,
+                                  color: c.accent,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.cadence;
-    return PopupMenuButton<AgentMode>(
-      tooltip: 'Agent mode',
-      color: c.surfaceContainerHigh,
-      initialValue: mode,
-      onSelected: onChanged,
-      position: PopupMenuPosition.over,
-      itemBuilder: (_) => const [
-        PopupMenuItem(
-          value: AgentMode.fast,
-          child: Text('Fast — read, write & run'),
-        ),
-        PopupMenuItem(
-          value: AgentMode.planning,
-          child: Text('Plan — read-only & phased plan'),
-        ),
-        PopupMenuItem(
-          value: AgentMode.ask,
-          child: Text('Ask — answers only (web_fetch)'),
-        ),
-      ],
-      child: Container(
-        height: 38,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        decoration: BoxDecoration(
-          color: c.primaryContainer,
-          borderRadius: BorderRadius.circular(CadenceSpacing.radiusSm),
-          border: Border.all(color: c.primary),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              _labelFor(mode),
-              style: CadenceTypography.labelSm.copyWith(
-                color: c.onPrimaryContainer,
-              ),
+    final (bg, fg, border, dot) = switch (mode) {
+      AgentMode.planning => (
+        c.modePlanContainer,
+        c.onModePlanContainer,
+        c.modePlan,
+        c.modePlan,
+      ),
+      AgentMode.ask => (
+        c.modeAskContainer,
+        c.onModeAskContainer,
+        c.modeAsk,
+        c.modeAsk,
+      ),
+      AgentMode.fast => (
+        c.modeBuildContainer,
+        c.onModeBuildContainer,
+        c.modeBuild,
+        c.modeBuild,
+      ),
+    };
+
+    return Tooltip(
+      message: 'Agent mode',
+      child: Material(
+        color: bg,
+        borderRadius: BorderRadius.circular(CadenceSpacing.radiusFull),
+        child: InkWell(
+          onTap: () => _showModeSheet(context),
+          borderRadius: BorderRadius.circular(CadenceSpacing.radiusFull),
+          child: Container(
+            height: 40,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(CadenceSpacing.radiusFull),
+              border: Border.all(color: border, width: 1),
             ),
-            const SizedBox(width: 2),
-            Icon(
-              Icons.keyboard_arrow_down,
-              size: 16,
-              color: c.onPrimaryContainer,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  _labelFor(mode),
+                  style: CadenceTypography.labelSm.copyWith(color: fg),
+                ),
+                const SizedBox(width: 2),
+                Icon(Icons.expand_more, size: 15, color: fg),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _MessageBubble extends StatelessWidget {
+class _MessageBubble extends StatefulWidget {
   const _MessageBubble({required this.message});
 
   final ChatMessage message;
 
   @override
+  State<_MessageBubble> createState() => _MessageBubbleState();
+}
+
+class _MessageBubbleState extends State<_MessageBubble> {
+  bool _toolExpanded = false;
+
+  @override
   Widget build(BuildContext context) {
+    final message = widget.message;
     final c = context.cadence;
     final isUser = message.role == ChatMessageRole.user;
     final isTool = message.role == ChatMessageRole.tool;
+
+    // Collapsible Stitch tool-call card
+    if (isTool) {
+      final hasError =
+          message.isDenied || message.toolSteps.any((s) => s.isError);
+      final isDone =
+          !message.isInProgress &&
+          !hasError &&
+          message.toolSteps.every((s) => s.isDone);
+      final badgeBg = hasError
+          ? c.errorContainer
+          : (isDone ? c.successContainer : c.surfaceContainerHigh);
+      final badgeFg = hasError
+          ? c.onErrorContainer
+          : (isDone ? c.onSuccessContainer : c.onSurface);
+
+      return Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        decoration: BoxDecoration(
+          color: c.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(CadenceSpacing.radiusMd),
+          border: Border.all(
+            color: message.isDenied ? c.error : c.outlineVariant,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            InkWell(
+              onTap: () => setState(() => _toolExpanded = !_toolExpanded),
+              borderRadius: BorderRadius.circular(CadenceSpacing.radiusMd),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 9,
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: badgeBg,
+                        borderRadius: BorderRadius.circular(
+                          CadenceSpacing.radiusDefault,
+                        ),
+                      ),
+                      child: message.isInProgress
+                          ? Padding(
+                              padding: const EdgeInsets.all(6),
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: c.accent,
+                              ),
+                            )
+                          : Icon(
+                              message.toolName == 'browser_agent'
+                                  ? Icons.language
+                                  : (hasError
+                                        ? Icons.error_outline
+                                        : Icons.terminal),
+                              size: 16,
+                              color: badgeFg,
+                            ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        message.toolName == 'browser_agent'
+                            ? 'browser_agent'
+                            : (message.toolName ?? 'tool'),
+                        style: CadenceTypography.monoMd.copyWith(
+                          color: c.onSurface,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (isDone)
+                      const Padding(
+                        padding: EdgeInsets.only(right: 4),
+                        child: CadenceStatusChip(
+                          label: 'Done',
+                          tone: CadenceChipTone.success,
+                        ),
+                      ),
+                    Icon(
+                      _toolExpanded ? Icons.expand_less : Icons.expand_more,
+                      size: 20,
+                      color: c.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            AnimatedCrossFade(
+              duration: CadenceMotion.accordionToggle,
+              crossFadeState: _toolExpanded
+                  ? CrossFadeState.showSecond
+                  : CrossFadeState.showFirst,
+              firstChild: const SizedBox.shrink(),
+              secondChild: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: c.surfaceContainerLowest,
+                    borderRadius: BorderRadius.circular(
+                      CadenceSpacing.radiusDefault,
+                    ),
+                    border: Border.all(color: c.outlineVariant),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (message.toolSteps.isNotEmpty) ...[
+                        Wrap(
+                          spacing: 4,
+                          runSpacing: 4,
+                          children: [
+                            for (final step in message.toolSteps)
+                              CadenceStatusChip(
+                                label: step.label,
+                                icon: step.isError
+                                    ? Icons.error_outline
+                                    : (step.isDone
+                                          ? Icons.check_circle_outline
+                                          : Icons.timelapse),
+                                tone: step.isError
+                                    ? CadenceChipTone.error
+                                    : (step.isDone
+                                          ? CadenceChipTone.success
+                                          : CadenceChipTone.primary),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                      SelectableText(
+                        message.text,
+                        style: CadenceTypography.monoSm.copyWith(
+                          color: message.isDenied
+                              ? c.onErrorContainer
+                              : c.onSurfaceVariant,
+                        ),
+                      ),
+                      if (message.actionUrl != null) ...[
+                        const SizedBox(height: 8),
+                        CadenceButton(
+                          label: 'Open Browser',
+                          icon: Icons.public,
+                          variant: CadenceButtonVariant.secondary,
+                          onPressed: () => context.go('/browser'),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     final bg = switch (message.role) {
       ChatMessageRole.user => c.primaryContainer,
-      ChatMessageRole.assistant => c.surfaceContainer,
-      ChatMessageRole.tool =>
-        message.isDenied ? c.errorContainer : c.surfaceContainerLow,
+      ChatMessageRole.assistant => c.surfaceContainerLow,
+      ChatMessageRole.tool => c.surfaceContainerLow,
       ChatMessageRole.system => c.surfaceContainerHigh,
     };
     final fg = switch (message.role) {
       ChatMessageRole.user => c.onPrimaryContainer,
-      ChatMessageRole.tool when message.isDenied => c.onErrorContainer,
       _ => c.onSurface,
     };
 
     return Align(
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.all(12),
-        constraints: const BoxConstraints(maxWidth: 680),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(CadenceSpacing.radiusMd),
-          border: Border.all(
-            color: isUser
-                ? c.primary
-                : (message.isDenied ? c.error : c.outlineVariant),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (isTool && message.toolName != null) ...[
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (message.isInProgress) ...[
-                    SizedBox(
-                      width: 12,
-                      height: 12,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: c.primary,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                  ],
-                  Text(
-                    message.toolName == 'browser_agent'
-                        ? 'BROWSER AGENT'
-                        : 'TOOL · ${message.toolName}',
-                    style: CadenceTypography.monoSm.copyWith(color: c.primary),
+      child: Column(
+        crossAxisAlignment: isUser
+            ? CrossAxisAlignment.end
+            : CrossAxisAlignment.start,
+        children: [
+          if (isUser && message.attachments.isNotEmpty) ...[
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              alignment: WrapAlignment.end,
+              children: [
+                for (final att in message.attachments)
+                  _AttachmentChip(attachment: att),
+              ],
+            ),
+            const SizedBox(height: 4),
+          ],
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(12),
+            constraints: const BoxConstraints(maxWidth: 680),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(CadenceSpacing.radiusMd),
+              border: Border.all(
+                color: isUser ? c.primary : c.outlineVariant,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (!isUser && message.attachments.isNotEmpty) ...[
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final att in message.attachments)
+                        att.isImage &&
+                                att.bytes != null &&
+                                att.bytes!.isNotEmpty
+                            ? ClipRRect(
+                                borderRadius: BorderRadius.circular(
+                                  CadenceSpacing.radiusDefault,
+                                ),
+                                child: Image.memory(
+                                  att.bytes!,
+                                  width: 84,
+                                  height: 84,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) =>
+                                      _AttachmentChip(attachment: att),
+                                ),
+                              )
+                            : _AttachmentChip(attachment: att),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                ],
+                if (message.role == ChatMessageRole.assistant)
+                  ChatMarkdownView(text: message.text, textColor: fg)
+                else
+                  SelectableText(
+                    message.text,
+                    style: CadenceTypography.bodyMd.copyWith(color: fg),
+                  ),
+                if (message.role == ChatMessageRole.assistant &&
+                    message.text.contains('```dodroide-plan')) ...[
+                  const SizedBox(height: 10),
+                  CadenceButton(
+                    label: 'Open Plan & Build',
+                    icon: Icons.checklist_outlined,
+                    onPressed: () => context.go('/plan'),
                   ),
                 ],
-              ),
-              if (message.toolSteps.isNotEmpty) ...[
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 4,
-                  runSpacing: 4,
-                  children: [
-                    for (final step in message.toolSteps)
-                      CadenceStatusChip(
-                        label: step.label,
-                        icon: step.isError
-                            ? Icons.error_outline
-                            : (step.isDone
-                                  ? Icons.check_circle_outline
-                                  : Icons.timelapse),
-                        tone: step.isError
-                            ? CadenceChipTone.error
-                            : (step.isDone
-                                  ? CadenceChipTone.success
-                                  : CadenceChipTone.primary),
-                      ),
-                  ],
-                ),
-              ],
-              const SizedBox(height: 4),
-            ],
-            if (message.attachments.isNotEmpty) ...[
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final att in message.attachments)
-                    att.isImage && att.bytes != null && att.bytes!.isNotEmpty
-                        ? ClipRRect(
-                            borderRadius: BorderRadius.circular(
-                              CadenceSpacing.radiusSm,
-                            ),
-                            child: Image.memory(
-                              att.bytes!,
-                              width: 84,
-                              height: 84,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) =>
-                                  _AttachmentChip(attachment: att),
-                            ),
-                          )
-                        : _AttachmentChip(attachment: att),
+                if (message.actionUrl != null) ...[
+                  const SizedBox(height: 8),
+                  CadenceButton(
+                    label: 'Open Browser',
+                    icon: Icons.public,
+                    variant: CadenceButtonVariant.secondary,
+                    onPressed: () => context.go('/browser'),
+                  ),
                 ],
-              ),
-              const SizedBox(height: 6),
-            ],
-            if (message.role == ChatMessageRole.assistant)
-              ChatMarkdownView(text: message.text, textColor: fg)
-            else
-              SelectableText(
-                message.text,
-                style:
-                    (isTool
-                            ? CadenceTypography.monoSm
-                            : CadenceTypography.bodyMd)
-                        .copyWith(color: fg),
-              ),
-            if (message.role == ChatMessageRole.assistant &&
-                message.text.contains('```dodroide-plan')) ...[
-              const SizedBox(height: 8),
-              CadenceButton(
-                label: 'Open Plan & Build',
-                icon: Icons.checklist_outlined,
-                onPressed: () => context.go('/plan'),
-              ),
-            ],
-            if (message.actionUrl != null) ...[
-              const SizedBox(height: 8),
-              CadenceButton(
-                label: 'Open Browser',
-                icon: Icons.public,
-                variant: CadenceButtonVariant.secondary,
-                onPressed: () => context.go('/browser'),
-              ),
-            ],
-          ],
-        ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

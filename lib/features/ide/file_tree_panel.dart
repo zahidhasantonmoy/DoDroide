@@ -49,9 +49,9 @@ class _FileTreePanelState extends ConsumerState<FileTreePanel> {
                   children: [
                     Expanded(
                       child: Text(
-                        _showSearch ? 'SEARCH' : 'FILES',
-                        style: CadenceTypography.labelSm.copyWith(
-                          color: c.onSurfaceVariant,
+                        _showSearch ? 'Search Files' : 'Project Files',
+                        style: CadenceTypography.titleSm.copyWith(
+                          color: c.onSurface,
                         ),
                       ),
                     ),

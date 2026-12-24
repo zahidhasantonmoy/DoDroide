@@ -110,11 +110,11 @@ class _CodeEditorPanelState extends ConsumerState<CodeEditorPanel> {
                     child: Container(
                       padding: const EdgeInsets.only(left: 12, right: 4),
                       decoration: BoxDecoration(
-                        color: active ? c.surfaceContainer : Colors.transparent,
+                        color: active ? c.surface : Colors.transparent,
                         border: Border(
                           right: BorderSide(color: c.outlineVariant),
                           bottom: BorderSide(
-                            color: active ? c.primary : Colors.transparent,
+                            color: active ? c.accent : Colors.transparent,
                             width: 2,
                           ),
                         ),

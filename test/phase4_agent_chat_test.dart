@@ -283,15 +283,16 @@ void main() {
       await tester.pump();
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byIcon(Icons.smart_toy_outlined));
+      await tester.tap(find.byIcon(Icons.forum_outlined));
       await tester.pumpAndSettle();
 
-      expect(find.text('Start a new session'), findsOneWidget);
-      expect(find.text('Fast'), findsOneWidget);
-      await tester.tap(find.text('Fast'));
+      expect(find.text('What are we building?'), findsOneWidget);
+      expect(find.text('Build'), findsOneWidget);
+      await tester.tap(find.text('Build'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Plan — read-only'), findsOneWidget);
-      expect(find.textContaining('Ask — answers only'), findsOneWidget);
+      expect(find.text('Select agent mode'), findsOneWidget);
+      expect(find.textContaining('Outline steps'), findsOneWidget);
+      expect(find.textContaining('Answer questions'), findsOneWidget);
     });
 
     testWidgets(

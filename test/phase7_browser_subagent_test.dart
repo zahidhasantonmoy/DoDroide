@@ -215,17 +215,15 @@ void main() {
         await tester.pump();
         await tester.pumpAndSettle();
 
-        // Navigate via More -> Browser (or bottom nav Browser tab)
-        await tester.tap(find.text('More'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Browser').first);
+        // Navigate via bottom nav Browser tab
+        await tester.tap(find.text('Browser'));
         await tester.pumpAndSettle();
 
         expect(find.text('https://www.google.com'), findsOneWidget);
         expect(find.text('Desktop site'), findsNothing);
 
         // Expand Tools drawer
-        await tester.tap(find.byTooltip('Browser tools'));
+        await tester.tap(find.text('Tools'));
         await tester.pumpAndSettle();
         expect(find.text('Desktop site'), findsOneWidget);
         expect(find.text('API capture'), findsOneWidget);

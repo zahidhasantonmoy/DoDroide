@@ -174,7 +174,7 @@ void main() {
       await tester.tap(find.byIcon(Icons.code));
       await tester.pumpAndSettle();
 
-      expect(find.byTooltip('Files drawer'), findsOneWidget);
+      expect(find.text('Files'), findsOneWidget);
       expect(find.text('Editor'), findsOneWidget);
       await tester.tap(find.textContaining('Diff'));
       await tester.pumpAndSettle();

@@ -132,9 +132,9 @@ void main() {
       await tester.tap(find.byIcon(Icons.terminal).last);
       await tester.pumpAndSettle();
 
-      expect(find.text('ESC'), findsOneWidget);
-      expect(find.text('TAB'), findsOneWidget);
-      expect(find.text('CTRL+C'), findsOneWidget);
+      expect(find.text('Tab'), findsOneWidget);
+      expect(find.text('Ctrl'), findsOneWidget);
+      expect(find.text('Alt'), findsOneWidget);
     });
   });
 }

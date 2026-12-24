@@ -77,13 +77,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Browser'), findsOneWidget);
+      expect(find.text('Projects'), findsOneWidget);
+      expect(find.text('Chat'), findsOneWidget);
       expect(find.text('Code'), findsOneWidget);
       expect(find.text('Terminal'), findsOneWidget);
-      expect(find.text('More'), findsOneWidget);
+      expect(find.text('Browser'), findsOneWidget);
     });
 
-    testWidgets('merges Code and Terminal into Work on 340px narrow phone', (
+    testWidgets('keeps 5 Stitch bottom nav items on 340px narrow phone', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(340, 740);
@@ -111,7 +112,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Work'), findsOneWidget);
+      expect(find.text('Projects'), findsOneWidget);
+      expect(find.text('Chat'), findsOneWidget);
+      expect(find.text('Code'), findsOneWidget);
+      expect(find.text('Terminal'), findsOneWidget);
       expect(find.text('Browser'), findsOneWidget);
     });
   });

@@ -196,10 +196,10 @@ void main() {
       await tester.pump();
       await tester.pumpAndSettle();
 
-      // Go to More -> Settings -> Config editor
-      await tester.tap(find.byIcon(Icons.more_horiz));
+      // Go to TopBar kebab menu -> Settings -> Config editor
+      await tester.tap(find.byTooltip('More options'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.settings_outlined));
+      await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
 
       expect(find.byIcon(Icons.data_object), findsOneWidget);

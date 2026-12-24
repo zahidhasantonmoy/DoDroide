@@ -39,11 +39,11 @@ class SyntaxHighlightController extends TextEditingController {
       if (match.group(1) != null) {
         color = colors.onSurfaceVariant;
       } else if (match.group(2) != null) {
-        color = colors.success;
+        color = colors.onSuccessContainer;
       } else if (match.group(3) != null) {
-        color = colors.primary;
+        color = colors.onModePlanContainer;
       } else if (match.group(4) != null) {
-        color = colors.warning;
+        color = colors.onWarningContainer;
       }
       spans.add(
         TextSpan(

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/browser/browser_agent_screen.dart';
 import '../../features/chat/chat_screen.dart';
 import '../../features/config/config_editor_screen.dart';
+import '../../features/extensions/extensions_screen.dart';
 import '../../features/github/github_screen.dart';
 import '../../features/ide/command_palette.dart';
 import '../../features/ide/diff_review_screen.dart';
@@ -102,6 +103,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/settings/permissions',
             builder: (context, state) => const PermissionsSettingsScreen(),
+          ),
+          GoRoute(
+            path: '/settings/extensions',
+            builder: (context, state) => const ExtensionsScreen(),
           ),
           GoRoute(
             path: '/settings/health',
@@ -333,35 +338,39 @@ class _TopBar extends ConsumerWidget {
     };
 
     return Container(
-      height: 56,
+      height: 52,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
-        color: c.surfaceContainerLow,
+        color: c.surfaceContainer,
         border: Border(bottom: BorderSide(color: c.outlineVariant, width: 1)),
       ),
       child: Row(
         children: [
           Container(
-            width: 36,
-            height: 36,
+            width: 32,
+            height: 32,
             decoration: BoxDecoration(
               color: c.primaryContainer,
-              borderRadius: BorderRadius.circular(CadenceSpacing.radiusSm),
+              borderRadius: BorderRadius.circular(CadenceSpacing.radiusDefault),
               border: Border.all(color: c.primary),
             ),
-            child: Icon(Icons.terminal, size: 18, color: c.onPrimaryContainer),
+            child: Icon(Icons.terminal, size: 17, color: c.onPrimaryContainer),
           ),
           const SizedBox(width: 10),
           Expanded(
             child: Row(
               children: [
                 Flexible(
-                  child: Text(
-                    l10n.t('appName'),
-                    style: CadenceTypography.titleLg.copyWith(
-                      color: c.onSurface,
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      l10n.t('appName'),
+                      style: CadenceTypography.headlineMd.copyWith(
+                        color: c.onSurface,
+                        fontSize: 18,
+                      ),
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 if (isLowRam && isTablet) ...[
@@ -374,40 +383,146 @@ class _TopBar extends ConsumerWidget {
               ],
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           IconButton(
             tooltip: 'Command Palette (Ctrl+K)',
-            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+            constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+            padding: EdgeInsets.zero,
             onPressed: () => CommandPaletteDialog.show(context),
             icon: Icon(Icons.search, size: 20, color: c.onSurfaceVariant),
           ),
-          GestureDetector(
-            onTap: () => context.go(chipTarget),
-            onLongPress: () => context.go('/settings/health'),
-            child: CadenceStatusChip(
-              label: chipLabel,
-              icon: Icons.circle,
-              tone: chipTone,
+          // Engine health is the one piece of state every screen depends on,
+          // so it gets an explicit button node: without it the chip is a bare
+          // decoration that no screen reader announces and no UI test can read.
+          Semantics(
+            container: true,
+            button: true,
+            label: 'Engine status: $chipLabel',
+            child: GestureDetector(
+              onTap: () => context.go(chipTarget),
+              onLongPress: () => context.go('/settings/health'),
+              child: CadenceStatusChip(
+                label: chipLabel,
+                showDot: true,
+                tone: chipTone,
+              ),
             ),
           ),
-          const SizedBox(width: 4),
-          IconButton(
-            tooltip: l10n.t('darkTheme'),
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            onPressed: () {
-              ref
-                  .read(themeModeProvider.notifier)
-                  .state = themeMode == ThemeMode.dark
-                  ? ThemeMode.light
-                  : ThemeMode.dark;
+          const SizedBox(width: 2),
+          PopupMenuButton<String>(
+            tooltip: 'More options',
+            color: c.surfaceContainerHigh,
+            constraints: const BoxConstraints(minWidth: 196),
+            padding: EdgeInsets.zero,
+            icon: Icon(Icons.more_vert, size: 20, color: c.onSurfaceVariant),
+            onSelected: (value) {
+              if (value == 'theme') {
+                ref
+                    .read(themeModeProvider.notifier)
+                    .state = themeMode == ThemeMode.dark
+                    ? ThemeMode.light
+                    : ThemeMode.dark;
+              } else {
+                context.go(value);
+              }
             },
-            icon: Icon(
-              themeMode == ThemeMode.dark
-                  ? Icons.light_mode_outlined
-                  : Icons.dark_mode_outlined,
-              size: 20,
-              color: c.onSurfaceVariant,
-            ),
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: '/more',
+                child: Row(
+                  children: [
+                    Icon(Icons.apps, size: 18, color: c.onSurfaceVariant),
+                    const SizedBox(width: 10),
+                    const Text('More'),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: '/settings/extensions',
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.hub_outlined,
+                      size: 18,
+                      color: c.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 10),
+                    const Text('Extensions'),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: '/github',
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.account_tree_outlined,
+                      size: 18,
+                      color: c.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 10),
+                    const Text('GitHub'),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: '/tasks',
+                child: Row(
+                  children: [
+                    Icon(Icons.schedule, size: 18, color: c.onSurfaceVariant),
+                    const SizedBox(width: 10),
+                    const Text('Tasks'),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: '/storage',
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.storage_outlined,
+                      size: 18,
+                      color: c.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 10),
+                    const Text('Storage'),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: '/settings',
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.settings_outlined,
+                      size: 18,
+                      color: c.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 10),
+                    const Text('Settings'),
+                  ],
+                ),
+              ),
+              const PopupMenuDivider(),
+              PopupMenuItem(
+                value: 'theme',
+                child: Row(
+                  children: [
+                    Icon(
+                      themeMode == ThemeMode.dark
+                          ? Icons.light_mode_outlined
+                          : Icons.dark_mode_outlined,
+                      size: 18,
+                      color: c.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      themeMode == ThemeMode.dark ? 'Light mode' : 'Dark mode',
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -534,118 +649,95 @@ class _PhoneBottomNav extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.cadence;
     final l10n = AppLocalizations.of(context);
-    final isVeryNarrow = MediaQuery.sizeOf(context).width < 360;
 
-    final routes = isVeryNarrow
-        ? const ['/projects', '/chat', '/workspace', '/browser', '/more']
-        : const [
-            '/projects',
-            '/chat',
-            '/workspace',
-            '/terminal',
-            '/browser',
-            '/more',
-          ];
+    const routes = ['/projects', '/chat', '/workspace', '/terminal', '/browser'];
 
     int currentIndex;
-    if (isVeryNarrow) {
-      if (location == '/projects') {
-        currentIndex = 0;
-      } else if (location == '/chat') {
-        currentIndex = 1;
-      } else if (location == '/workspace' ||
-          location == '/diff' ||
-          location == '/terminal') {
-        currentIndex = 2;
-      } else if (location == '/browser') {
-        currentIndex = 3;
-      } else {
-        currentIndex = 4;
-      }
+    if (location == '/chat') {
+      currentIndex = 1;
+    } else if (location == '/workspace' || location == '/diff') {
+      currentIndex = 2;
+    } else if (location == '/terminal') {
+      currentIndex = 3;
+    } else if (location == '/browser') {
+      currentIndex = 4;
     } else {
-      if (location == '/projects') {
-        currentIndex = 0;
-      } else if (location == '/chat') {
-        currentIndex = 1;
-      } else if (location == '/workspace' || location == '/diff') {
-        currentIndex = 2;
-      } else if (location == '/terminal') {
-        currentIndex = 3;
-      } else if (location == '/browser') {
-        currentIndex = 4;
-      } else {
-        currentIndex = 5;
-      }
+      currentIndex = 0;
     }
 
-    final destinations = isVeryNarrow
-        ? [
-            NavigationDestination(
-              icon: const Icon(Icons.folder_outlined, size: 20),
-              label: l10n.t('navProjects'),
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.smart_toy_outlined, size: 20),
-              label: l10n.t('navChat'),
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.developer_mode, size: 20),
-              label: 'Work',
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.public, size: 20),
-              label: l10n.t('navBrowser'),
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.more_horiz, size: 20),
-              label: l10n.t('navMore'),
-            ),
-          ]
-        : [
-            NavigationDestination(
-              icon: const Icon(Icons.folder_outlined, size: 20),
-              label: l10n.t('navProjects'),
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.smart_toy_outlined, size: 20),
-              label: l10n.t('navChat'),
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.code, size: 20),
-              label: l10n.t('navCode'),
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.terminal, size: 20),
-              label: l10n.t('navTerminal'),
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.public, size: 20),
-              label: l10n.t('navBrowser'),
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.more_horiz, size: 20),
-              label: l10n.t('navMore'),
-            ),
-          ];
+    final destinations = [
+      NavigationDestination(
+        icon: const Icon(Icons.folder_outlined, size: 20),
+        selectedIcon: Icon(
+          Icons.folder_open,
+          size: 20,
+          color: c.onPrimaryContainer,
+        ),
+        label: l10n.t('navProjects'),
+      ),
+      NavigationDestination(
+        icon: const Icon(Icons.forum_outlined, size: 20),
+        selectedIcon: Icon(
+          Icons.forum,
+          size: 20,
+          color: c.onPrimaryContainer,
+        ),
+        label: l10n.t('navChat'),
+      ),
+      NavigationDestination(
+        icon: const Icon(Icons.code, size: 20),
+        selectedIcon: Icon(Icons.code, size: 20, color: c.onPrimaryContainer),
+        label: l10n.t('navCode'),
+      ),
+      NavigationDestination(
+        icon: const Icon(Icons.terminal, size: 20),
+        selectedIcon: Icon(
+          Icons.terminal,
+          size: 20,
+          color: c.onPrimaryContainer,
+        ),
+        label: l10n.t('navTerminal'),
+      ),
+      NavigationDestination(
+        icon: const Icon(Icons.language, size: 20),
+        selectedIcon: Icon(
+          Icons.language,
+          size: 20,
+          color: c.onPrimaryContainer,
+        ),
+        label: l10n.t('navBrowser'),
+      ),
+    ];
 
     return Container(
       decoration: BoxDecoration(
-        color: c.surfaceContainerLow,
+        color: c.surfaceContainer,
         border: Border(top: BorderSide(color: c.outlineVariant, width: 1)),
       ),
       child: NavigationBarTheme(
         data: NavigationBarThemeData(
           height: 62,
+          indicatorShape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(CadenceSpacing.radiusDefault),
+          ),
+          iconTheme: WidgetStateProperty.resolveWith((states) {
+            final selected = states.contains(WidgetState.selected);
+            return IconThemeData(
+              color: selected ? c.onPrimaryContainer : c.onSurfaceVariant,
+              size: 20,
+            );
+          }),
           labelTextStyle: WidgetStateProperty.resolveWith((states) {
             final selected = states.contains(WidgetState.selected);
             return CadenceTypography.labelSm.copyWith(
-              fontSize: 10.5,
+              fontSize: 11,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
               color: selected ? c.onSurface : c.onSurfaceVariant,
             );
           }),
         ),
         child: NavigationBar(
-          backgroundColor: c.surfaceContainerLow,
+          backgroundColor: c.surfaceContainer,
           elevation: 0,
           indicatorColor: c.primaryContainer,
           labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
