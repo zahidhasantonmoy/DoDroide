@@ -428,8 +428,10 @@ class ConfigController extends AsyncNotifier<ConfigBundleState> {
     }
 
     final lang = bundle.mergedAppConfig.getPath('app.language');
-    if (lang == 'en') {
-      ref.read(localeProvider.notifier).state = const Locale('en');
+    // Any shipped language, not just 'en': the previous version only ever set
+    // English, so changing app.language had no effect.
+    if (lang is String && AppLocalizations.supportedCodes.contains(lang)) {
+      ref.read(localeProvider.notifier).state = Locale(lang);
     }
   }
 
@@ -459,3 +461,157 @@ final configControllerProvider =
     AsyncNotifierProvider<ConfigController, ConfigBundleState>(
       ConfigController.new,
     );
+
+/// The `background` service switches from `config.json`.
+///
+/// `keepAlive` and `foregroundService` shipped as defaults that nothing read,
+/// so the engine always ran a foreground service and always armed the watchdog
+/// no matter what the config said.
+class BackgroundPrefs {
+  const BackgroundPrefs({this.keepAlive = true, this.foregroundService = true});
+
+  /// Arm the watchdog and the WorkManager health check.
+  final bool keepAlive;
+
+  /// Run the engine inside a foreground service with its persistent
+  /// notification. With this off the engine stops when Android reclaims the
+  /// process, which is the trade the user is choosing.
+  final bool foregroundService;
+
+  factory BackgroundPrefs.fromConfig(Map<String, dynamic>? background) {
+    final map = background ?? const <String, dynamic>{};
+    return BackgroundPrefs(
+      keepAlive: map['keepAlive'] as bool? ?? true,
+      foregroundService: map['foregroundService'] as bool? ?? true,
+    );
+  }
+}
+
+/// `config.json` → `background`, as service switches.
+final backgroundPrefsProvider = Provider<BackgroundPrefs>((ref) {
+  final bundle = ref.watch(configControllerProvider).valueOrNull;
+  final app =
+      bundle?.lastGoodMaps[ConfigFileKind.config] ?? ConfigDefaults.appConfig();
+  return BackgroundPrefs.fromConfig(
+    (app['background'] as Map?)?.cast<String, dynamic>(),
+  );
+});
+
+/// The `background` notification switches from `config.json`.
+///
+/// These keys shipped as defaults that nothing read, so the agent notified on
+/// approval regardless of the setting and never notified on completion at all.
+class NotificationPrefs {
+  const NotificationPrefs({
+    this.notifyOnDone = true,
+    this.notifyOnApproval = true,
+  });
+
+  final bool notifyOnDone;
+  final bool notifyOnApproval;
+
+  factory NotificationPrefs.fromConfig(Map<String, dynamic>? background) {
+    final map = background ?? const <String, dynamic>{};
+    return NotificationPrefs(
+      notifyOnDone: map['notifyOnDone'] as bool? ?? true,
+      notifyOnApproval: map['notifyOnApproval'] as bool? ?? true,
+    );
+  }
+}
+
+/// `config.json` → `background`, as notification switches.
+final notificationPrefsProvider = Provider<NotificationPrefs>((ref) {
+  final bundle = ref.watch(configControllerProvider).valueOrNull;
+  final app =
+      bundle?.lastGoodMaps[ConfigFileKind.config] ?? ConfigDefaults.appConfig();
+  return NotificationPrefs.fromConfig(
+    (app['background'] as Map?)?.cast<String, dynamic>(),
+  );
+});
+
+/// The `sync` section: GitHub automation switches.
+class SyncPrefs {
+  const SyncPrefs({
+    this.autoPullOnOpen = false,
+    this.autoPushOnFinish = false,
+    this.deviceName = 'phone',
+  });
+
+  final bool autoPullOnOpen;
+  final bool autoPushOnFinish;
+  final String deviceName;
+
+  factory SyncPrefs.fromConfig(Map<String, dynamic>? sync) {
+    final map = sync ?? const <String, dynamic>{};
+    return SyncPrefs(
+      autoPullOnOpen: map['autoPullOnOpen'] as bool? ?? false,
+      autoPushOnFinish: map['autoPushOnFinish'] as bool? ?? false,
+      deviceName: map['deviceName'] as String? ?? 'phone',
+    );
+  }
+}
+
+/// `config.json` → `sync`.
+final syncPrefsProvider = Provider<SyncPrefs>((ref) {
+  final bundle = ref.watch(configControllerProvider).valueOrNull;
+  final app =
+      bundle?.lastGoodMaps[ConfigFileKind.config] ?? ConfigDefaults.appConfig();
+  return SyncPrefs.fromConfig((app['sync'] as Map?)?.cast<String, dynamic>());
+});
+
+/// The `editor` section of `config.json`.
+///
+/// All four keys shipped as defaults that nothing read, so the editor used
+/// fixed values and auto-save could not be turned off.
+class EditorPrefs {
+  const EditorPrefs({
+    this.fontSize = 14,
+    this.tabSize = 2,
+    this.wordWrap = true,
+    this.autoSave = true,
+  });
+
+  final double fontSize;
+  final int tabSize;
+  final bool wordWrap;
+  final bool autoSave;
+
+  factory EditorPrefs.fromConfig(Map<String, dynamic>? editor) {
+    final map = editor ?? const <String, dynamic>{};
+    final size = (map['fontSize'] as num?)?.toDouble() ?? 14;
+    final tabs = (map['tabSize'] as num?)?.toInt() ?? 2;
+    return EditorPrefs(
+      // Clamped: a hand-edited config must not make the editor unusable.
+      fontSize: size.clamp(8, 32).toDouble(),
+      tabSize: tabs.clamp(1, 8),
+      wordWrap: map['wordWrap'] as bool? ?? true,
+      autoSave: map['autoSave'] as bool? ?? true,
+    );
+  }
+
+  /// One indent level, for the editor's Tab key.
+  String get indent => ' ' * tabSize;
+}
+
+/// `config.json` → `editor`.
+final editorPrefsProvider = Provider<EditorPrefs>((ref) {
+  final bundle = ref.watch(configControllerProvider).valueOrNull;
+  final app =
+      bundle?.lastGoodMaps[ConfigFileKind.config] ?? ConfigDefaults.appConfig();
+  return EditorPrefs.fromConfig(
+    (app['editor'] as Map?)?.cast<String, dynamic>(),
+  );
+});
+
+/// `config.json` → `app.fontScale`, applied at the app root.
+///
+/// Shipped as a default that nothing read, so the setting could be changed
+/// with no effect on text size anywhere.
+final fontScaleProvider = Provider<double>((ref) {
+  final bundle = ref.watch(configControllerProvider).valueOrNull;
+  final app =
+      bundle?.lastGoodMaps[ConfigFileKind.config] ?? ConfigDefaults.appConfig();
+  final raw = ((app['app'] as Map?)?['fontScale'] as num?)?.toDouble() ?? 1.0;
+  // Clamped: beyond this range the layout breaks rather than adapts.
+  return raw.clamp(0.8, 1.6).toDouble();
+});

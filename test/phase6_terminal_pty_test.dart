@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'support/temp_dir.dart';
 import 'package:dodroide/app.dart';
 import 'package:dodroide/core/performance/low_ram_profile.dart';
 import 'package:dodroide/engine/engine_controller.dart';
@@ -89,7 +90,7 @@ void main() {
         );
 
         final tempDir = await Directory.systemTemp.createTemp('dodroide_cmd_');
-        addTearDown(() async => tempDir.delete(recursive: true));
+        addTearDown(() async => deleteTempDir(tempDir));
         final backend = LocalFsStorageBackend(rootPath: tempDir.path);
         String? executed;
         final tools = AgentTools(

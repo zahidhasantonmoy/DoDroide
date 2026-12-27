@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DoDroide — Web Remote UI</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/vendor/codemirror.css" />
+  <link rel="stylesheet" href="/vendor/xterm.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand-badge small">D</div>
+      <span class="brand-title">DoDroide</span>
+      <span id="status-chip" class="chip chip-success">Running</span>
+      <span id="mode-pill" class="chip chip-neutral">Build</span>
+    </div>
+    <div class="topbar-right">
+      <span id="wifi-chip" class="chip chip-neutral">WiFi</span>
+      <span id="presence-chip" class="chip chip-neutral">1 viewer</span>
+      <button id="away-badge" class="chip chip-warning hidden" type="button">While you were away (0)</button>
+      <label class="toggle-chip" title="Toggle view-only mode">
+        <input id="view-only-toggle" type="checkbox" />
+        <span data-i18n="viewOnly">View-only</span>
+      </label>
+      <button id="lang-toggle" class="btn-ghost" type="button">EN / বাংলা</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav class="sidebar" aria-label="Web Remote sections">
+      <button class="nav-btn active" data-tab="chat">Chat</button>
+      <button class="nav-btn" data-tab="projects">Projects &amp; Goals</button>
+      <button class="nav-btn" data-tab="code">Code</button>
+      <button class="nav-btn" data-tab="terminal">Terminal</button>
+      <button class="nav-btn" data-tab="browser">Browser Agent</button>
+      <button class="nav-btn" data-tab="approvals">Approvals <span id="approvals-count" class="count-pill hidden">0</span></button>
+      <button class="nav-btn" data-tab="logs">Logs</button>
+      <button class="nav-btn" data-tab="settings">Settings</button>
+    </nav>
+
+    <main class="content">
+      <!-- Chat -->
+      <section id="tab-chat" class="tab-panel active">
+        <div id="goal-card-slot" class="card hidden"></div>
+        <div id="chat-messages" class="chat-feed"></div>
+        <div id="inbox-chips" class="chips-row"></div>
+        <form id="chat-form" class="composer">
+          <select id="mode-select" aria-label="Agent mode">
+            <option value="planning">Plan</option>
+            <option value="ask">Ask</option>
+            <option value="build" selected>Build</option>
+            <option value="goal">Goal</option>
+          </select>
+          <input id="chat-input" type="text" placeholder="Ask DoDroide or type / for skills…" />
+          <button type="submit" class="btn-primary" id="chat-send">Send</button>
+          <button type="button" class="btn-ghost" id="chat-stop">Stop</button>
+        </form>
+      </section>
+
+      <!-- Projects & Goals -->
+      <section id="tab-projects" class="tab-panel">
+        <div class="panel-header">
+          <h2>Projects &amp; Goals</h2>
+          <button id="new-goal-btn" class="btn-primary" type="button">New goal</button>
+        </div>
+        <div id="resume-banner" class="card warning-card hidden"></div>
+        <div class="grid-2">
+          <div class="card">
+            <h3>Projects</h3>
+            <ul id="projects-list" class="list"></ul>
+          </div>
+          <div class="card">
+            <h3>Goals</h3>
+            <ul id="goals-list" class="list"></ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- Code -->
+      <section id="tab-code" class="tab-panel">
+        <div class="code-layout">
+          <aside class="file-tree-pane card">
+            <div class="panel-header">
+              <h3>Files</h3>
+              <label class="btn-ghost upload-label">
+                Upload
+                <input id="file-upload-input" type="file" hidden />
+              </label>
+            </div>
+            <div id="drop-zone" class="drop-zone">Drop files here to upload</div>
+            <ul id="file-tree" class="file-tree"></ul>
+          </aside>
+          <div class="editor-pane card">
+            <div class="panel-header">
+              <span id="editor-file-path" class="mono">No file open</span>
+              <div class="row-actions">
+                <button id="code-ask-btn" class="btn-ghost" type="button">Ask agent about this file</button>
+                <button id="code-diff-btn" class="btn-ghost" type="button">Preview diff</button>
+                <button id="code-save-btn" class="btn-primary" type="button">Save</button>
+              </div>
+            </div>
+            <div id="codemirror-host"></div>
+            <pre id="code-diff-preview" class="diff-box hidden"></pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- Terminal -->
+      <section id="tab-terminal" class="tab-panel">
+        <div class="panel-header">
+          <div id="terminal-tabs" class="row-actions"></div>
+          <button id="terminal-new-btn" class="btn-primary" type="button">+ New shell</button>
+        </div>
+        <div id="xterm-host" class="xterm-card"></div>
+      </section>
+
+      <!-- Browser Agent -->
+      <section id="tab-browser" class="tab-panel">
+        <div class="panel-header">
+          <span id="browser-url" class="mono">about:blank</span>
+          <div class="row-actions">
+            <button id="browser-pause-btn" class="btn-ghost" type="button">Pause</button>
+            <button id="browser-takeover-btn" class="btn-primary" type="button">Take over</button>
+            <button id="browser-stop-btn" class="btn-ghost" type="button">Stop</button>
+            <button id="browser-export-btn" class="btn-ghost" type="button">Save APIs</button>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <img id="browser-frame" class="browser-frame" alt="Live Browser Agent view (password fields masked on phone)" />
+            <div id="browser-approval-slot" class="hidden"></div>
+          </div>
+          <div class="card">
+            <h3>Action log</h3>
+            <ul id="browser-actions" class="list small"></ul>
+            <h3>Captured APIs</h3>
+            <ul id="browser-apis" class="list small"></ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- Approvals -->
+      <section id="tab-approvals" class="tab-panel">
+        <h2>Approvals &amp; Audit</h2>
+        <div id="approvals-list" class="stack"></div>
+      </section>
+
+      <!-- Logs -->
+      <section id="tab-logs" class="tab-panel">
+        <div class="panel-header">
+          <h2>Logs &amp; Usage</h2>
+          <div class="row-actions">
+            <input id="logs-search" type="search" placeholder="Search logs…" />
+            <button id="logs-export-btn" class="btn-primary" type="button">Export .zip</button>
+          </div>
+        </div>
+        <div id="usage-tier-bar" class="chips-row"></div>
+        <div id="logs-list" class="stack logs-feed"></div>
+      </section>
+
+      <!-- Settings -->
+      <section id="tab-settings" class="tab-panel">
+        <h2>Settings</h2>
+        <div class="grid-2">
+          <div class="card">
+            <h3>Autopilot limits</h3>
+            <label class="toggle-row">
+              <input id="setting-unattended" type="checkbox" />
+              <span>Unattended Mode</span>
+            </label>
+            <label>Max tasks <input id="setting-max-tasks" type="number" min="1" max="50" value="15" /></label>
+            <label>Max workers <input id="setting-max-workers" type="number" min="1" max="3" value="2" /></label>
+            <button id="setting-save-btn" class="btn-primary" type="button">Apply limits</button>
+          </div>
+          <div class="card">
+            <h3>Models &amp; routing (read-only masked)</h3>
+            <p class="muted small">API keys and credentialed URLs stay exclusively on the phone.</p>
+            <div id="models-masked-list" class="stack"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="away-drawer" class="drawer hidden">
+    <div class="panel-header">
+      <h3>While you were away</h3>
+      <button id="away-close" class="btn-ghost" type="button">Close</button>
+    </div>
+    <ul id="away-list" class="list small"></ul>
+  </div>
+
+  <script src="/i18n.js"></script>
+  <script src="/vendor/codemirror.js"></script>
+  <script src="/vendor/xterm.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

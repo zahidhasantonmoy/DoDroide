@@ -76,17 +76,34 @@ final backgroundChannelProvider = Provider<BackgroundChannel>(
   (ref) => const BackgroundChannel(),
 );
 
-/// Configurable background health-check interval (defaults to 15s).
-final engineWatchdogIntervalProvider = Provider<Duration>(
-  (ref) => const Duration(seconds: 15),
-);
+/// Background health-check interval, from `server.healthIntervalSec`.
+///
+/// This was a fixed 15s that ignored the configured value entirely.
+final engineWatchdogIntervalProvider = Provider<Duration>((ref) {
+  final bundle = ref.watch(configControllerProvider).valueOrNull;
+  final app =
+      bundle?.lastGoodMaps[ConfigFileKind.config] ?? ConfigDefaults.appConfig();
+  final secs = ((app['server'] as Map?)?['healthIntervalSec'] as num?)?.toInt();
+  // Clamped so a bad config cannot spin the watchdog or stall it for hours.
+  if (secs == null || secs < 5) return const Duration(seconds: 15);
+  return Duration(seconds: secs > 600 ? 600 : secs);
+});
+
+/// Whether the loopback engine server starts on its own, from
+/// `server.autoStart`. Previously the server always started.
+final engineAutoStartProvider = Provider<bool>((ref) {
+  final bundle = ref.watch(configControllerProvider).valueOrNull;
+  final app =
+      bundle?.lastGoodMaps[ConfigFileKind.config] ?? ConfigDefaults.appConfig();
+  return (app['server'] as Map?)?['autoStart'] as bool? ?? true;
+});
 
 /// The engine-scoped plugin registry holding every agent capability.
 ///
 /// Populated with the built-ins when the engine boots and fully released when
 /// it stops, so a stopped engine leaves no registered effects behind.
 final toolRegistryProvider = Provider<ToolRegistry>((ref) {
-  final registry = ToolRegistry()..registerAll(BuiltinTools.providers());
+  final registry = ToolRegistry()..registerAll(BuiltinTools.providers(), protected: true);
   ref.onDispose(() {
     unawaited(registry.disposeAll());
   });
@@ -125,8 +142,24 @@ class EngineController extends AsyncNotifier<EngineState> {
       _disposeResources();
       unawaited(_releaseRegistry());
     });
+
+    // server.autoStart: previously the engine always booted, so the setting
+    // was decorative. Off, the engine stays idle until the user starts it
+    // from Health check, Setup or Tasks, all of which call restartEngine().
+    if (!ref.read(engineAutoStartProvider)) {
+      return await _idleEngineState();
+    }
     return _bootEngine();
   }
+
+  /// A not-yet-started engine, with the interrupted-run scan still performed
+  /// so a pending Resume is offered even before the engine comes up.
+  Future<EngineState> _idleEngineState() async => EngineState(
+    health: EngineHealth.offline,
+    port: 0,
+    authToken: '',
+    incompleteRuns: await _scanIncompleteRunsSafe(),
+  );
 
   void _disposeResources() {
     _watchdogTimer?.cancel();
@@ -213,7 +246,7 @@ class EngineController extends AsyncNotifier<EngineState> {
       // Empty only after a previous disposeAll (engine stop/restart).
       registry
         ..reopen()
-        ..registerAll(BuiltinTools.providers());
+        ..registerAll(BuiltinTools.providers(), protected: true);
     }
     debugPrint('registry: ${registry.length} tools registered');
     final auth = EngineAuth.generate();
@@ -239,20 +272,30 @@ class EngineController extends AsyncNotifier<EngineState> {
     });
 
     final ignoringBattery = await bg.isIgnoringBatteryOptimizations();
-    await bg.startService(
-      port: boundPort,
-      token: auth.token,
-      title: 'DoDroide Running',
-      body: 'Embedded engine · 127.0.0.1:$boundPort',
-      activeCount: 0,
-    );
-    await bg.armWatchdog();
+    // background.foregroundService / background.keepAlive. Both default to on;
+    // until these were read the engine ran a foreground service and armed the
+    // watchdog regardless of what the config said.
+    final backgroundPrefs = ref.read(backgroundPrefsProvider);
+    if (backgroundPrefs.foregroundService) {
+      await bg.startService(
+        port: boundPort,
+        token: auth.token,
+        title: 'DoDroide Running',
+        body: 'Embedded engine · 127.0.0.1:$boundPort',
+        activeCount: 0,
+      );
+    }
+    if (backgroundPrefs.keepAlive) {
+      await bg.armWatchdog();
+    }
 
     final schedules = await _loadSchedulesSafe();
     final incomplete = await _scanIncompleteRunsSafe();
 
     if (!_disposed) {
-      _startWatchdog(boundPort, auth.token);
+      if (backgroundPrefs.keepAlive) {
+        _startWatchdog(boundPort, auth.token);
+      }
       // Fire-and-forget: MCP handshakes must not gate engine readiness.
       unawaited(_syncMcpServers(boundPort, auth.token));
       _watchMcpConfig(boundPort, auth.token);
@@ -516,6 +559,10 @@ class EngineController extends AsyncNotifier<EngineState> {
   Future<void> dismissIncompleteRun(String sessionId) async {
     final current = state.valueOrNull;
     if (current == null) return;
+    final run = current.incompleteRuns
+        .where((r) => r.sessionId == sessionId)
+        .firstOrNull;
+
     state = AsyncData(
       current.copyWith(
         incompleteRuns: current.incompleteRuns
@@ -523,6 +570,24 @@ class EngineController extends AsyncNotifier<EngineState> {
             .toList(),
       ),
     );
+
+    // Clearing only the in-memory list meant the same interrupted run was
+    // offered again at every launch. Close it out in the journal too.
+    if (run == null) return;
+    try {
+      final storage = await ref.read(storageControllerProvider.future);
+      final project = ref
+          .read(projectsControllerProvider)
+          .valueOrNull
+          ?.activeProject;
+      if (project == null) return;
+      final backend = ref
+          .read(storageRepositoryProvider)
+          .activeBackendFor(storage);
+      await SessionJournal(backend).dismissIncomplete(project.path, run);
+    } catch (_) {
+      // Dismissal is a convenience; a storage failure must not surface here.
+    }
   }
 
   Future<List<ScheduledTask>> _loadSchedulesSafe() async {

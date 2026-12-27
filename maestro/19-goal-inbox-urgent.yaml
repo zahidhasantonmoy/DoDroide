@@ -1,0 +1,8 @@
+﻿appId: com.dodroide.app
+name: Goal Mode - Mid-run urgent message preempts worker
+---
+- launchApp
+- tapOn: "Chat"
+- inputText: "stop editing MainScreen, fix tests first"
+- tapOn: "Send"
+

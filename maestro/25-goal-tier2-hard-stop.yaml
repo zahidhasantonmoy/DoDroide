@@ -1,0 +1,7 @@
+﻿appId: com.dodroide.app
+name: Goal Mode - Unattended ON still blocks rm -rf outside project
+---
+- launchApp
+- tapOn: "Approvals"
+- assertVisible: "Hard stop — cannot be auto-approved"
+

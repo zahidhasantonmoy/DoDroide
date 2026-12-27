@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_alert_center.dart';
+import '../../core/security/secret_guard.dart';
 import '../../core/security/secure_key_store.dart';
 import '../../engine/agent_loop.dart';
 import '../../engine/agents_md_loader.dart';
@@ -10,6 +11,7 @@ import '../../engine/context_compactor.dart';
 import '../../engine/engine_controller.dart';
 import '../../engine/key_pool_store.dart';
 import '../../engine/llm_router.dart';
+import '../../engine/provider_ordering.dart';
 import '../../engine/permission_evaluator.dart';
 import '../../engine/repo_map.dart';
 import '../../engine/rules_skills_loader.dart';
@@ -28,11 +30,14 @@ import '../ide/ide_controller.dart';
 import '../projects/projects_controller.dart';
 import '../storage/project_storage_resolver.dart';
 import '../storage/storage_repository.dart';
+import '../usage/usage_controller.dart';
 import 'chat_models.dart';
 import 'slash_command_registry.dart';
 
 class ChatController extends Notifier<ChatState> {
-  final ContextCompactor _compactor = const ContextCompactor();
+  /// Rebuilt from router.json whenever a turn starts, so the budget follows
+  /// the model's real context window instead of a fixed 16k.
+  ContextCompactor _compactor = const ContextCompactor();
   LlmRouter? _router;
   AgentLoop? _activeLoop;
   Completer<bool>? _approvalCompleter;
@@ -41,6 +46,7 @@ class ChatController extends Notifier<ChatState> {
   Timer? _agentsMdNoticeTimer;
   String? _pendingCommitMessage;
   int _msgSeq = 0;
+  int _queueSeq = 0;
   bool _disposed = false;
 
   Future<List<SlashCommandEntry>> loadAvailableSkills() async {
@@ -79,7 +85,9 @@ class ChatController extends Notifier<ChatState> {
       _router?.dispose();
       _router = null;
     });
-    return const ChatState();
+    // Budget known up front so the context chip reads correctly before the
+    // first message, not just after one has been appended.
+    return ChatState(tokenBudget: _compactor.tokenBudget);
   }
 
   void setMode(AgentMode mode) {
@@ -112,7 +120,9 @@ class ChatController extends Notifier<ChatState> {
   void stopRun() {
     _activeLoop?.cancel();
     resolvePendingApproval(false);
-    state = state.copyWith(isRunning: false);
+    // Stop means stop: draining the queue here would start the next prompt
+    // immediately, which is the opposite of what the button promises.
+    state = state.copyWith(isRunning: false, queuedPrompts: const []);
   }
 
   void clearSession() {
@@ -120,6 +130,7 @@ class ChatController extends Notifier<ChatState> {
     state = ChatState(
       mode: state.mode,
       sessionId: 'sess_${DateTime.now().millisecondsSinceEpoch}',
+      tokenBudget: _compactor.tokenBudget,
     );
   }
 
@@ -254,7 +265,14 @@ class ChatController extends Notifier<ChatState> {
   Future<void> sendMessage(String rawInput) async {
     final input = rawInput.trim();
     final pending = List<ChatAttachment>.from(state.pendingAttachments);
-    if ((input.isEmpty && pending.isEmpty) || state.isRunning) return;
+    if (input.isEmpty && pending.isEmpty) return;
+
+    // Typing while the agent works used to silently discard the message.
+    // Queue it instead and send it once the current run ends.
+    if (state.isRunning) {
+      _enqueuePrompt(input, pending);
+      return;
+    }
 
     if (pending.isEmpty && input.startsWith('/')) {
       await _handleSlashCommand(input);
@@ -321,7 +339,12 @@ class ChatController extends Notifier<ChatState> {
         ),
     ];
     final pct = (_compactor.usageRatio(result.messages) * 100).round();
-    state = state.copyWith(messages: rebuilt, tokenUsagePct: pct);
+    state = state.copyWith(
+      messages: rebuilt,
+      tokenUsagePct: pct,
+      tokenUsed: _compactor.estimateTokens(result.messages),
+      tokenBudget: _compactor.tokenBudget,
+    );
     _appendMessage(
       ChatMessageRole.system,
       'Compacted ${result.compactedCount} message(s): ~${result.tokensBefore} → ~${result.tokensAfter} tokens.',
@@ -649,6 +672,20 @@ class ChatController extends Notifier<ChatState> {
       final permsMap =
           configBundle.lastGoodMaps[ConfigFileKind.permissions] ??
           ConfigDefaults.permissionsConfig();
+      final appMap =
+          configBundle.lastGoodMaps[ConfigFileKind.config] ??
+          ConfigDefaults.appConfig();
+      // `guard` drives both halves of the secret protection: blockedPaths for
+      // the file tools below, redactSecretsInChat for the history we send up.
+      final guard = SecretGuard.fromConfig(
+        (appMap['guard'] as Map?)?.cast<String, dynamic>(),
+      );
+      _compactor = ContextCompactor.forContextWindow(
+        (routerMap['contextWindowTokens'] as num?)?.toInt(),
+      );
+      if (state.tokenBudget != _compactor.tokenBudget) {
+        state = state.copyWith(tokenBudget: _compactor.tokenBudget);
+      }
 
       final keyStore = ref.read(secureKeyStoreProvider);
       final keyRef = routerMap['unifiedKeyRef'] as String?;
@@ -658,12 +695,22 @@ class ChatController extends Notifier<ChatState> {
       final rawProviders = (routerMap['providers'] as List?) ?? const [];
       final limits = (routerMap['limits'] as Map?) ?? const {};
       final cooldownSec = (limits['cooldownOnRateLimitSec'] as int?) ?? 60;
+      // Until these were read the router kept its own defaults, so a config
+      // of 3 retries with [2,5,15] backoff actually ran 1 retry at [1,2].
+      final configuredRetries = (limits['maxRetries'] as int?) ?? 3;
+      final rawBackoff =
+          (appMap['router'] as Map?)?['retryBackoffSec'] as List?;
+      final backoff = rawBackoff
+          ?.whereType<num>()
+          .map((n) => n.toInt())
+          .where((n) => n > 0)
+          .toList();
 
       final poolNotifier = ref.read(keyPoolControllerProvider.notifier);
       final pooledProviders = await poolNotifier.buildActiveLlmEndpoints();
       final searchEndpoints = await poolNotifier.buildActiveSearchEndpoints();
 
-      final providers = pooledProviders.isNotEmpty
+      final configuredProviders = pooledProviders.isNotEmpty
           ? pooledProviders
           : <ProviderEndpoint>[
               if (rawProviders.isEmpty)
@@ -683,6 +730,18 @@ class ChatController extends Notifier<ChatState> {
                   ),
             ];
 
+      // router.fallbackOrder, previously validated and saved but never used:
+      // providers were tried in declaration order whatever it said. Names it
+      // does not mention keep their order, after the ones it does.
+      final providers = applyPlanningModel(
+        applyFallbackOrder(
+          configuredProviders,
+          (routerMap['fallbackOrder'] as List?)?.whereType<String>().toList(),
+        ),
+        state.mode,
+        routerMap['planningModel'] as String?,
+      );
+
       final snap = _snapshotManager ??= SnapshotManager(
         backend,
         projectRelativeRoot: projectRoot,
@@ -695,8 +754,18 @@ class ChatController extends Notifier<ChatState> {
         backend: backend,
         projectRelativeRoot: projectRoot,
         snapshots: snap,
+        guard: guard,
         searchEndpoints: searchEndpoints,
         browserDriver: ref.read(browserEngineProvider),
+        browserActivityHook: (activity) {
+          // Drives the Browser tab's live banner and highlight.
+          final notifier = ref.read(browserControllerProvider.notifier);
+          if (activity == null) {
+            notifier.clearAgentActivity();
+          } else {
+            notifier.setAgentActivity(activity);
+          }
+        },
         browserOpenHook: (url) async {
           ref.read(browserControllerProvider.notifier).openUrl(url);
         },
@@ -711,7 +780,13 @@ class ChatController extends Notifier<ChatState> {
           return '${res.output}$suffix';
         },
       );
-      final router = _router ??= LlmRouter(cooldownOnRateLimitSec: cooldownSec);
+      final router = _router ??= LlmRouter(
+        cooldownOnRateLimitSec: cooldownSec,
+        maxRetries: configuredRetries < 0 ? 0 : configuredRetries,
+        retryBackoffSec: (backoff == null || backoff.isEmpty)
+            ? const [2, 5, 15]
+            : backoff,
+      );
       // The file open in the editor selects which nested AGENTS.md apply.
       final activeFilePath = ref
           .read(ideControllerProvider)
@@ -723,6 +798,8 @@ class ChatController extends Notifier<ChatState> {
       final loop = AgentLoop(
         router: router,
         tools: tools,
+        // Same budget the UI reports; the loop used to build its own 16k one.
+        compactor: _compactor,
         permissions: PermissionEvaluator.fromConfig(permsMap),
         rulesLoader: RulesSkillsLoader(backend),
         journal: SessionJournal(backend),
@@ -730,6 +807,15 @@ class ChatController extends Notifier<ChatState> {
         projectName: projectName,
         activeFilePath: activeFilePath,
         agentsMdCache: agentsCache,
+        onUsage: (report) {
+          // Fire-and-forget: usage accounting must never delay or fail a turn.
+          ref.read(usageControllerProvider.notifier).record(
+                provider: report.provider,
+                model: report.model,
+                promptTokens: report.promptTokens,
+                completionTokens: report.completionTokens,
+              );
+        },
       );
       _activeLoop = loop;
 
@@ -740,6 +826,16 @@ class ChatController extends Notifier<ChatState> {
                 m.role == ChatMessageRole.assistant,
           )
           .map((m) => m.toLlmJson())
+          .map((json) {
+            // Pasted keys are the common case here: the user drops a snippet
+            // into chat, and without this it goes straight to the provider.
+            final content = json['content'];
+            if (content is! String) return json;
+            final clean = guard.redact(content);
+            return clean == content
+                ? json
+                : <String, dynamic>{...json, 'content': clean};
+          })
           .toList();
 
       String? streamingMsgId;
@@ -759,13 +855,17 @@ class ChatController extends Notifier<ChatState> {
               summary: summary,
             ),
           );
-          await ref
-              .read(backgroundChannelProvider)
-              .showApprovalNotification(
-                approvalId: id,
-                title: 'Approval required: $toolName',
-                detail: summary,
-              );
+          // Honours background.notifyOnApproval; the in-app approval card
+          // still appears either way, so muting this cannot strand a turn.
+          if (ref.read(notificationPrefsProvider).notifyOnApproval) {
+            await ref
+                .read(backgroundChannelProvider)
+                .showApprovalNotification(
+                  approvalId: id,
+                  title: 'Approval required: $toolName',
+                  detail: summary,
+                );
+          }
           return _approvalCompleter!.future;
         },
         onEvent: (ev) {
@@ -1004,8 +1104,53 @@ class ChatController extends Notifier<ChatState> {
           clearWaiting: true,
           clearSwitching: true,
         );
+        // background.notifyOnDone: the point of the setting is a long run that
+        // finishes while the app is in the background, so the notification is
+        // posted here rather than only on the foreground path.
+        await _notifyRunFinished();
+        await _autoPushIfEnabled();
+        // Anything typed during the run goes now. Scheduled rather than
+        // awaited so this run's frame finishes settling first.
+        unawaited(Future.microtask(_drainQueue));
       }
     }
+  }
+
+  /// Commits and pushes when `sync.autoPushOnFinish` is on.
+  ///
+  /// Opt-in and off by default: pushing without being asked is not something
+  /// to do behind the user's back. No-ops when GitHub is not connected, since
+  /// [GithubController.commitAndPush] requires a token and a linked repo.
+  Future<void> _autoPushIfEnabled() async {
+    try {
+      if (!ref.read(syncPrefsProvider).autoPushOnFinish) return;
+      final github = ref.read(githubControllerProvider.notifier);
+      final generated = await github.generateCommitMessage();
+      final message = generated.trim().isEmpty
+          ? 'DoDroide: agent run on ${ref.read(syncPrefsProvider).deviceName}'
+          : generated.trim();
+      await github.commitAndPush(overrideMessage: message);
+    } catch (_) {
+      // A sync failure must not surface as a failed agent turn; the GitHub
+      // screen already reports its own last message.
+    }
+  }
+
+  /// Posts the "agent finished" notification when `background.notifyOnDone`
+  /// is on. Never throws: a failed notification must not fail the turn.
+  Future<void> _notifyRunFinished() async {
+    try {
+      if (!ref.read(notificationPrefsProvider).notifyOnDone) return;
+      await ref
+          .read(backgroundChannelProvider)
+          .showNotification(
+            channel: 'dodroide_schedules',
+            title: 'Agent finished',
+            body: state.messages.isEmpty
+                ? 'Run complete.'
+                : 'Run complete · ${state.messages.length} messages',
+          );
+    } catch (_) {}
   }
 
   void _appendMessage(
@@ -1051,11 +1196,14 @@ class ChatController extends Notifier<ChatState> {
       isInProgress: isInProgress,
     );
     final updated = [...state.messages, msg];
-    final pct =
-        (_compactor.usageRatio(updated.map((m) => m.toLlmJson()).toList()) *
-                100)
-            .round();
-    state = state.copyWith(messages: updated, tokenUsagePct: pct);
+    final llm = updated.map((m) => m.toLlmJson()).toList();
+    final pct = (_compactor.usageRatio(llm) * 100).round();
+    state = state.copyWith(
+      messages: updated,
+      tokenUsagePct: pct,
+      tokenUsed: _compactor.estimateTokens(llm),
+      tokenBudget: _compactor.tokenBudget,
+    );
   }
 
   String _describeToolStep(String toolName, Map<String, dynamic>? args) {
@@ -1140,7 +1288,72 @@ class ChatController extends Notifier<ChatState> {
     state = state.copyWith(messages: updated);
   }
 
+  // ---- Queued prompts -----------------------------------------------------
+
+  /// Adds a prompt to the queue and clears the composer's attachments, so the
+  /// next message starts clean just as it would after a normal send.
+  void _enqueuePrompt(String text, List<ChatAttachment> attachments) {
+    state = state.copyWith(
+      queuedPrompts: [
+        ...state.queuedPrompts,
+        QueuedPrompt(
+          id: 'q_${++_queueSeq}',
+          text: text,
+          attachments: attachments,
+        ),
+      ],
+      pendingAttachments: const [],
+    );
+  }
+
+  /// Removes one queued prompt before it runs.
+  void cancelQueuedPrompt(String id) {
+    state = state.copyWith(
+      queuedPrompts: state.queuedPrompts.where((q) => q.id != id).toList(),
+    );
+  }
+
+  /// Drops every queued prompt.
+  void clearQueuedPrompts() {
+    if (state.queuedPrompts.isEmpty) return;
+    state = state.copyWith(queuedPrompts: const []);
+  }
+
+  /// Sends the next queued prompt, if the agent is free.
+  ///
+  /// Called after a run settles. Each queued prompt is sent as a normal
+  /// message, so one that is itself interrupted leaves the rest queued.
+  Future<void> _drainQueue() async {
+    if (_disposed || state.isRunning) return;
+    final queue = state.queuedPrompts;
+    if (queue.isEmpty) return;
+
+    final next = queue.first;
+    state = state.copyWith(
+      queuedPrompts: queue.skip(1).toList(),
+      pendingAttachments: next.attachments,
+    );
+    await sendMessage(next.text);
+  }
+
+  // ---- Resume -------------------------------------------------------------
+
+  /// Re-runs an interrupted session's original prompt.
+  ///
+  /// The journal records the prompt but not the conversation, so this restarts
+  /// the work rather than continuing mid-step. The run is closed out first so
+  /// it cannot be offered again after a successful resume.
+  Future<void> resumeIncompleteRun(IncompleteRunSummary run) async {
+    if (!run.canResume || state.isRunning) return;
+    await ref
+        .read(engineControllerProvider.notifier)
+        .dismissIncompleteRun(run.sessionId);
+    if (_disposed) return;
+    await sendMessage(run.prompt!);
+  }
+
   String _nextId() => 'm_${++_msgSeq}';
+
 }
 
 final chatControllerProvider = NotifierProvider<ChatController, ChatState>(

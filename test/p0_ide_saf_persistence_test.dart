@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'support/temp_dir.dart';
 import 'package:dodroide/core/errors/error_alert_center.dart';
 import 'package:dodroide/features/ide/ide_controller.dart';
 import 'package:dodroide/features/projects/project_models.dart';
@@ -70,7 +71,7 @@ void main() {
       'creates 5 files immediately in tree and persists edits across restart',
       () async {
         final tempDir = await Directory.systemTemp.createTemp('dd_p06_ide_');
-        addTearDown(() async => tempDir.delete(recursive: true));
+        addTearDown(() async => deleteTempDir(tempDir));
 
         final projDir = Directory('${tempDir.path}/projects/demo');
         await projDir.create(recursive: true);

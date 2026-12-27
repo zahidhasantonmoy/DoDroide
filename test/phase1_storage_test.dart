@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'support/temp_dir.dart';
 import 'package:dodroide/app.dart';
 import 'package:dodroide/core/security/path_sandbox.dart';
 import 'package:dodroide/engine/engine_controller.dart';
@@ -82,7 +83,7 @@ void main() {
       'initializes exact Master Spec §1.2 root and project structure',
       () async {
         final tempDir = await Directory.systemTemp.createTemp('dodroide_tree_');
-        addTearDown(() async => tempDir.delete(recursive: true));
+        addTearDown(() async => deleteTempDir(tempDir));
 
         final backend = LocalFsStorageBackend(rootPath: tempDir.path);
         await StorageTreeInitializer.initializeRootTree(backend);
@@ -125,7 +126,7 @@ void main() {
 
     test('lists 10,000 files in under 2 seconds in Fast Mode', () async {
       final tempDir = await Directory.systemTemp.createTemp('dodroide_10k_');
-      addTearDown(() async => tempDir.delete(recursive: true));
+      addTearDown(() async => deleteTempDir(tempDir));
 
       final bulkDir = Directory(p.join(tempDir.path, 'bulk'));
       await bulkDir.create(recursive: true);

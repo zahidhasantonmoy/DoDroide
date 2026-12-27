@@ -20,10 +20,41 @@ class CompactionResult {
 /// Lightweight token-budget tracker and deterministic `/compact` context compressor.
 class ContextCompactor {
   const ContextCompactor({
-    this.tokenBudget = 16000,
+    this.tokenBudget = defaultTokenBudget,
     this.autoCompactRatio = 0.8,
     this.keepRecentMessages = 6,
   });
+
+  /// Floor for a model whose window is unknown or genuinely small.
+  ///
+  /// This used to be the only value: hardcoded at every call site, so the
+  /// agent discarded context at ~12.8k tokens no matter how large the model's
+  /// window actually was.
+  static const int defaultTokenBudget = 16000;
+
+  /// Smallest budget worth running; below this compaction thrashes.
+  static const int minTokenBudget = 8000;
+
+  /// Builds a compactor for a model's context window.
+  ///
+  /// [contextWindow] is the model's total window; the budget keeps a margin
+  /// for the reply so a full context cannot leave no room to answer in.
+  factory ContextCompactor.forContextWindow(
+    int? contextWindow, {
+    double reserveForReply = 0.25,
+    double autoCompactRatio = 0.8,
+    int keepRecentMessages = 6,
+  }) {
+    if (contextWindow == null) {
+      return const ContextCompactor();
+    }
+    final usable = (contextWindow * (1 - reserveForReply)).floor();
+    return ContextCompactor(
+      tokenBudget: usable < minTokenBudget ? minTokenBudget : usable,
+      autoCompactRatio: autoCompactRatio,
+      keepRecentMessages: keepRecentMessages,
+    );
+  }
 
   final int tokenBudget;
   final double autoCompactRatio;

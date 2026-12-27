@@ -70,6 +70,8 @@ class IncompleteRunSummary {
     required this.lastSummary,
     required this.lastUpdatedAt,
     required this.journalPath,
+    this.prompt,
+    this.mode,
   });
 
   final String sessionId;
@@ -78,6 +80,16 @@ class IncompleteRunSummary {
   final String lastSummary;
   final DateTime lastUpdatedAt;
   final String journalPath;
+
+  /// The prompt that started the run, from the runStarted payload. Null for
+  /// journals written before prompts were recorded.
+  final String? prompt;
+
+  /// Agent mode the run was in, so a resume restores it.
+  final String? mode;
+
+  /// Whether this run carries enough detail to actually resume.
+  bool get canResume => prompt != null && prompt!.trim().isNotEmpty;
 }
 
 /// Append-only JSONL session journal enabling exact Resume after OS kills or reboots.
@@ -135,8 +147,17 @@ class SessionJournal {
           last.type == JournalEventType.runCancelled ||
           last.type == JournalEventType.runFailed;
       if (!isTerminal) {
+        // The prompt lives on the runStarted event, not the last one.
+        final started = events.firstWhere(
+          (e) => e.type == JournalEventType.runStarted,
+          orElse: () => events.first,
+        );
+        final prompt = started.payload['prompt'];
+        final mode = started.payload['mode'];
         incomplete.add(
           IncompleteRunSummary(
+            prompt: prompt is String ? prompt : null,
+            mode: mode is String ? mode : null,
             sessionId: last.sessionId,
             projectName: last.projectName,
             lastStepIndex: last.stepIndex,
@@ -149,5 +170,30 @@ class SessionJournal {
     }
     incomplete.sort((a, b) => b.lastUpdatedAt.compareTo(a.lastUpdatedAt));
     return incomplete;
+  }
+}
+
+/// Closes out an interrupted run so it stops being offered for resume.
+///
+/// Appends a terminal event rather than deleting the journal, keeping the
+/// file append-only and preserving the history of what was interrupted.
+extension SessionJournalDismiss on SessionJournal {
+  Future<void> dismissIncomplete(
+    String projectRelativeRoot,
+    IncompleteRunSummary run, {
+    String reason = 'Dismissed by user after interruption.',
+  }) async {
+    await append(
+      projectRelativeRoot,
+      JournalEvent(
+        sessionId: run.sessionId,
+        projectName: run.projectName,
+        type: JournalEventType.runCancelled,
+        stepIndex: run.lastStepIndex,
+        summary: reason,
+        timestamp: DateTime.now(),
+        payload: const {'dismissed': true},
+      ),
+    );
   }
 }

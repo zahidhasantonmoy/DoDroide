@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_alert_center.dart';
 import '../../core/performance/low_ram_profile.dart';
+import '../config/config_repository.dart';
 import '../projects/projects_controller.dart';
 import '../storage/project_storage_resolver.dart';
 import '../storage/storage_backend.dart';
@@ -376,6 +377,10 @@ class IdeController extends AsyncNotifier<IdeState> {
     unawaited(_persistUnsavedDrafts(tabs));
 
     _autoSaveTimer?.cancel();
+    // editor.autoSave: previously the timer always armed, so turning the
+    // setting off in config.json changed nothing. The draft write above still
+    // happens either way, so crash recovery is unaffected.
+    if (!ref.read(editorPrefsProvider).autoSave) return;
     _autoSaveTimer = Timer(const Duration(milliseconds: 1500), () {
       if (_disposed) return;
       saveTab(relPath);

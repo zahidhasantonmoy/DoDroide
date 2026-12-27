@@ -5,6 +5,7 @@ import '../../core/errors/app_error.dart';
 import '../../core/errors/error_alert_center.dart';
 import '../../core/performance/low_ram_profile.dart';
 import '../../engine/engine_controller.dart';
+import '../config/config_repository.dart';
 import '../projects/projects_controller.dart';
 import '../storage/storage_repository.dart';
 import 'browser_models.dart';
@@ -139,6 +140,7 @@ class BrowserController extends Notifier<BrowserState> {
     String target, {
     String? value,
     bool isPassword = false,
+    String status = 'done',
   }) {
     _actionSeq++;
     final step = BrowserActionStep(
@@ -148,12 +150,30 @@ class BrowserController extends Notifier<BrowserState> {
       value: isPassword ? null : value,
       isPassword: isPassword,
       timestamp: DateTime.now(),
+      status: status,
     );
     final updated = [step, ...state.actions];
     if (updated.length > 200) {
       updated.removeRange(200, updated.length);
     }
     state = state.copyWith(actions: updated);
+  }
+
+  /// Reports what the agent is doing, for the live activity banner.
+  ///
+  /// Called at the start of every browser tool so the user can watch the run
+  /// in real time instead of inferring it from the action log afterwards.
+  void setAgentActivity(String? activity, {bool driving = true}) {
+    state = state.copyWith(
+      agentActivity: activity,
+      clearAgentActivity: activity == null,
+      agentIsDriving: driving && activity != null,
+    );
+  }
+
+  /// Marks the agent idle and clears the banner.
+  void clearAgentActivity() {
+    state = state.copyWith(clearAgentActivity: true, agentIsDriving: false);
   }
 
   /// Requests explicit user confirmation before any form submit or login.
@@ -173,13 +193,16 @@ class BrowserController extends Notifier<BrowserState> {
         summary: summary,
       ),
     );
-    await ref
-        .read(backgroundChannelProvider)
-        .showApprovalNotification(
-          approvalId: id,
-          title: 'Browser approval: ${kind.name}',
-          detail: summary,
-        );
+    // Honours background.notifyOnApproval; the in-app card is unaffected.
+    if (ref.read(notificationPrefsProvider).notifyOnApproval) {
+      await ref
+          .read(backgroundChannelProvider)
+          .showApprovalNotification(
+            approvalId: id,
+            title: 'Browser approval: ${kind.name}',
+            detail: summary,
+          );
+    }
     return comp.future;
   }
 

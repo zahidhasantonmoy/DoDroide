@@ -1,0 +1,28 @@
+.xterm-card {
+  background: #090C10;
+  border: 1px solid #262C36;
+  border-radius: 10px;
+  padding: 10px;
+  min-height: 360px;
+  display: flex;
+  flex-direction: column;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+}
+.xterm-screen {
+  flex: 1;
+  color: #D1FAE5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-y: auto;
+  max-height: 55vh;
+  margin: 0;
+}
+.xterm-input-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+  border-top: 1px solid #262C36;
+  padding-top: 8px;
+}
+.xterm-input-row input { flex: 1; font-family: inherit; }

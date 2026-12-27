@@ -11,6 +11,7 @@ import '../../engine/key_pool_store.dart';
 import '../config/config_models.dart';
 import '../config/config_repository.dart';
 import 'freellmapi_import_sheet.dart';
+import 'router_v2_section.dart';
 
 class ModelsKeysScreen extends ConsumerStatefulWidget {
   const ModelsKeysScreen({super.key, this.embedded = false});
@@ -179,6 +180,8 @@ class _ModelsKeysScreenState extends ConsumerState<ModelsKeysScreen> {
             ),
             const SizedBox(height: 16),
             _buildKeyPoolSection(context),
+            const SizedBox(height: 16),
+            const RouterV2Section(),
             const SizedBox(height: 16),
             Text(
               'Manual Unified Fallback Key',

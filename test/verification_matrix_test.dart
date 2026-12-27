@@ -41,12 +41,20 @@ class _FakeEngineController extends EngineController {
 }
 
 void main() {
-  group('English-Only Locale & Back Navigation', () {
-    test('AppLocalizations enforces English-only', () {
-      expect(AppLocalizations.supportedLocales, const [Locale('en')]);
+  group('Locale & Back Navigation', () {
+    test('AppLocalizations ships English and Bengali', () {
+      // This used to assert English-only, which matched the delegate's
+      // hardcoded 'en' but contradicted the Definition of Done. Bengali is
+      // now loadable; bundled faces are Latin-only, so CadenceTypography
+      // carries a Noto fallback for the script.
+      expect(AppLocalizations.supportedLocales, const [
+        Locale('en'),
+        Locale('bn'),
+      ]);
       expect(AppLocalizations.delegate.isSupported(const Locale('en')), isTrue);
+      expect(AppLocalizations.delegate.isSupported(const Locale('bn')), isTrue);
       expect(
-        AppLocalizations.delegate.isSupported(const Locale('bn')),
+        AppLocalizations.delegate.isSupported(const Locale('fr')),
         isFalse,
       );
     });

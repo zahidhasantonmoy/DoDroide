@@ -7,10 +7,13 @@ import '../../core/theme/cadence_typography.dart';
 import '../../core/widgets/cadence_widgets.dart';
 import '../config/config_editor_screen.dart';
 import '../config/config_repository.dart';
+import '../goal/autopilot_limits_screen.dart';
+import '../pc_mode/pc_mode_screen.dart';
 import '../setup/health_check_screen.dart';
 import 'general_settings_screen.dart';
 import 'models_keys_screen.dart';
 import 'permissions_settings_screen.dart';
+import 'usage_screen.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -41,6 +44,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       ('storage', Icons.storage_outlined, l10n.t('storageTitle'), null),
       ('models', Icons.key_outlined, 'Models & keys', null),
       ('permissions', Icons.shield_outlined, 'Agent & permissions', null),
+      ('autopilot', Icons.auto_awesome, 'Autopilot limits', null),
+      ('pc-mode', Icons.laptop_chromebook, 'PC Mode (Web Remote)', null),
+      ('usage', Icons.data_usage_outlined, 'Usage', null),
       ('health', Icons.health_and_safety_outlined, 'Health check', null),
       ('lock', Icons.lock_outline, 'App Lock', null),
       ('setup', Icons.rocket_launch_outlined, 'Setup wizard', null),
@@ -73,6 +79,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     context.go('/settings/models');
                   } else if (id == 'permissions') {
                     context.go('/settings/permissions');
+                  } else if (id == 'autopilot') {
+                    context.go('/settings/autopilot');
+                  } else if (id == 'pc-mode') {
+                    context.go('/settings/pc-mode');
+                  } else if (id == 'usage') {
+                    context.go('/settings/usage');
                   } else if (id == 'health') {
                     context.go('/settings/health');
                   } else if (id == 'lock') {
@@ -142,6 +154,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             'config-editor' => const ConfigEditorScreen(embedded: true),
             'models' => const ModelsKeysScreen(embedded: true),
             'permissions' => const PermissionsSettingsScreen(embedded: true),
+            'autopilot' => const AutopilotLimitsScreen(embedded: true),
+            'pc-mode' => const PcModeScreen(embedded: true),
+            'usage' => const UsageScreen(embedded: true),
             'health' => const HealthCheckScreen(embedded: true),
             'general' => const GeneralSettingsScreen(embedded: true),
             _ => const GeneralSettingsScreen(embedded: true),

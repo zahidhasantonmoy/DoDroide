@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'support/temp_dir.dart';
 import 'package:dodroide/app.dart';
 import 'package:dodroide/engine/agent_loop.dart';
 import 'package:dodroide/engine/context_compactor.dart';
@@ -120,7 +121,7 @@ void main() {
         final tempDir = await Directory.systemTemp.createTemp(
           'dodroide_agent_',
         );
-        addTearDown(() async => tempDir.delete(recursive: true));
+        addTearDown(() async => deleteTempDir(tempDir));
 
         final backend = LocalFsStorageBackend(rootPath: tempDir.path);
         final snapshots = SnapshotManager(

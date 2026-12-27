@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'support/temp_dir.dart';
 import 'package:dodroide/core/i18n/app_localizations.dart';
 import 'package:dodroide/core/router/app_router.dart';
 import 'package:dodroide/core/theme/cadence_theme.dart';
@@ -123,7 +124,7 @@ void main() {
   group('P1-2 GitHub REST Sync Service', () {
     test('verifies token, computes changes, commits and pushes', () async {
       final tempDir = await Directory.systemTemp.createTemp('dd_p12_git_');
-      addTearDown(() async => tempDir.delete(recursive: true));
+      addTearDown(() async => deleteTempDir(tempDir));
       final backend = LocalFsStorageBackend(rootPath: tempDir.path);
       await backend.writeText('README.md', '# Updated');
 
@@ -195,7 +196,7 @@ void main() {
       'parses plan block, pauses on failure, resumes after restart',
       () async {
         final tempDir = await Directory.systemTemp.createTemp('dd_p13_plan_');
-        addTearDown(() async => tempDir.delete(recursive: true));
+        addTearDown(() async => deleteTempDir(tempDir));
 
         const raw = '''
 Here is your plan:
@@ -267,7 +268,7 @@ Here is your plan:
 
     test('loads custom skills from skills folder with frontmatter', () async {
       final tempDir = await Directory.systemTemp.createTemp('dd_p14_skill_');
-      addTearDown(() async => tempDir.delete(recursive: true));
+      addTearDown(() async => deleteTempDir(tempDir));
       final backend = LocalFsStorageBackend(rootPath: tempDir.path);
       await backend.writeText(
         'app/skills/review/SKILL.md',
@@ -283,7 +284,7 @@ Here is your plan:
       'RepoMapBuilder caches unchanged project scans across turns',
       () async {
         final tempDir = await Directory.systemTemp.createTemp('dd_p15_cache_');
-        addTearDown(() async => tempDir.delete(recursive: true));
+        addTearDown(() async => deleteTempDir(tempDir));
         final backend = LocalFsStorageBackend(rootPath: tempDir.path);
         await backend.writeText('main.dart', 'class App {}');
 

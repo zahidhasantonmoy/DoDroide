@@ -31,7 +31,11 @@ val hasReleaseSigning =
 android {
     namespace = "com.dodroide.app"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
+    // Pinned above flutter.ndkVersion: flutter_plugin_android_lifecycle,
+    // flutter_secure_storage, local_auth_android, path_provider_android and
+    // webview_flutter_android all require 27.x. NDK releases are backward
+    // compatible, so the highest requirement wins.
+    ndkVersion = "27.0.12077973"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11

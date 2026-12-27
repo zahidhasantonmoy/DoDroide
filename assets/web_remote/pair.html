@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DoDroide — Pair PC Mode</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="pair-body">
+  <main class="pair-card">
+    <div class="brand-row">
+      <div class="brand-badge">D</div>
+      <div>
+        <h1>DoDroide PC Mode</h1>
+        <p class="muted">Enter the 6-digit Pairing Code shown on your phone.</p>
+      </div>
+    </div>
+    <form id="pair-form" class="pair-form">
+      <label for="pair-code">Pairing Code</label>
+      <input
+        id="pair-code"
+        name="code"
+        type="text"
+        inputmode="numeric"
+        maxlength="6"
+        autocomplete="one-time-code"
+        placeholder="000000"
+        required
+      />
+      <label for="device-label">Device name (optional)</label>
+      <input
+        id="device-label"
+        name="deviceLabel"
+        type="text"
+        maxlength="40"
+        placeholder="Workstation Browser"
+      />
+      <button type="submit" class="btn-primary" id="pair-submit">Pair &amp; Open Web Remote</button>
+    </form>
+    <p id="pair-error" class="error-text" role="alert"></p>
+    <p class="muted small">
+      Single-engine LAN remote · No secrets or API keys leave your phone.
+    </p>
+  </main>
+  <script>
+    (function () {
+      const codeInput = document.getElementById('pair-code');
+      const labelInput = document.getElementById('device-label');
+      const form = document.getElementById('pair-form');
+      const errEl = document.getElementById('pair-error');
+      const btn = document.getElementById('pair-submit');
+
+      async function submitCode(code) {
+        errEl.textContent = '';
+        btn.disabled = true;
+        try {
+          const res = await fetch('/api/pair', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code: code.trim(), deviceLabel: labelInput.value.trim() }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            errEl.textContent = data.error || 'Pairing failed.';
+            btn.disabled = false;
+            return;
+          }
+          localStorage.setItem('dodroide_token', data.token);
+          window.location.replace('/');
+        } catch (e) {
+          errEl.textContent = 'Connection failed: ' + e.message;
+          btn.disabled = false;
+        }
+      }
+
+      const params = new URLSearchParams(window.location.search);
+      const qrCode = params.get('code');
+      if (qrCode && /^\d{6}$/.test(qrCode)) {
+        codeInput.value = qrCode;
+        submitCode(qrCode);
+      }
+
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        submitCode(codeInput.value);
+      });
+    })();
+  </script>
+</body>
+</html>

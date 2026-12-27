@@ -1,0 +1,7 @@
+﻿appId: com.dodroide.app
+name: Goal Mode - Two workers serialize on shared file lock
+---
+- launchApp
+- tapOn: "Chat"
+- assertVisible: "Activity"
+

@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/security/secure_key_store.dart';
+import '../../core/i18n/app_localizations.dart';
 import '../../core/theme/cadence_theme.dart';
 import '../../core/theme/cadence_typography.dart';
 import '../../core/widgets/cadence_widgets.dart';
+import '../browser/browser_controller.dart';
 import 'github_controller.dart';
 import 'github_models.dart';
 
@@ -36,9 +39,50 @@ class _GitHubScreenState extends ConsumerState<GitHubScreen> {
     super.dispose();
   }
 
+  /// GitHub's "new token" page with the `repo` scope and a name prefilled, so
+  /// the user does not have to find the setting or guess the scope.
+  static final Uri tokenPageUri = Uri.parse(
+    'https://github.com/settings/tokens/new'
+    '?scopes=repo&description=DoDroide',
+  );
+
+  Future<void> _openTokenPage(BuildContext context) async {
+    // Opens in DoDroide's own browser so the token can be copied and pasted
+    // without leaving the app.
+    ref.read(browserControllerProvider.notifier).openUrl(tokenPageUri.toString());
+    if (!context.mounted) return;
+    context.go('/browser');
+  }
+
+  Future<void> _pasteToken() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text?.trim() ?? '';
+    if (text.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Clipboard is empty.')),
+      );
+      return;
+    }
+    _tokenCtrl.text = text;
+    if (!mounted) return;
+    final looksRight =
+        text.startsWith('ghp_') || text.startsWith('github_pat_');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          looksRight
+              ? 'Token pasted. Tap Connect.'
+              : 'Pasted, but this does not look like a GitHub token.',
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.cadence;
+    final l10n = AppLocalizations.of(context);
     final state = ref.watch(githubControllerProvider);
 
     ref.listen<GitHubState>(githubControllerProvider, (prev, next) {
@@ -142,25 +186,128 @@ class _GitHubScreenState extends ConsumerState<GitHubScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      'Connect with Personal Access Token',
+                      l10n.t('githubConnectTitle'),
                       style: CadenceTypography.titleMd.copyWith(
                         color: c.onSurface,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Stored encrypted in Android Hardware Keystore. Needs repo scope.',
+                      l10n.t('githubTokenStored'),
                       style: CadenceTypography.bodySm.copyWith(
                         color: c.onSurfaceVariant,
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
+
+                    // How to get a token. Without this the field above is a
+                    // dead end for anyone who has not made a PAT before.
+                    Container(
+                      padding: const EdgeInsets.all(11),
+                      decoration: BoxDecoration(
+                        color: c.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(
+                          CadenceSpacing.radiusSm,
+                        ),
+                        border: Border.all(color: c.outlineVariant),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            l10n.t('githubHowToTitle'),
+                            style: CadenceTypography.bodyMd.copyWith(
+                              color: c.onSurface,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 7),
+                          for (final (n, step) in const [
+                            (
+                              1,
+                              'Tap "Open GitHub token page" below — it opens '
+                                  'in the DoDroide browser, already filled in.',
+                            ),
+                            (
+                              2,
+                              'Sign in to GitHub if asked, then scroll down '
+                                  'and tap "Generate token".',
+                            ),
+                            (
+                              3,
+                              'Copy the token (it starts with ghp_ and is '
+                                  'shown only once).',
+                            ),
+                            (
+                              4,
+                              'Come back here, paste it below, and tap '
+                                  'Connect.',
+                            ),
+                          ])
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 5),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  SizedBox(
+                                    width: 18,
+                                    child: Text(
+                                      '$n.',
+                                      style: CadenceTypography.bodySm.copyWith(
+                                        color: c.primary,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: Text(
+                                      step,
+                                      style: CadenceTypography.bodySm.copyWith(
+                                        color: c.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          const SizedBox(height: 4),
+                          Text(
+                            l10n.t('githubScopeNote'),
+                            style: CadenceTypography.bodySm.copyWith(
+                              color: c.onSurfaceVariant,
+                              fontStyle: FontStyle.italic,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              CadenceButton(
+                                label: l10n.t('githubOpenTokenPage'),
+                                icon: Icons.open_in_new,
+                                onPressed: () => _openTokenPage(context),
+                              ),
+                              CadenceButton(
+                                label: l10n.t('githubPasteFromClipboard'),
+                                icon: Icons.content_paste,
+                                variant: CadenceButtonVariant.secondary,
+                                onPressed: _pasteToken,
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    const SizedBox(height: 12),
                     TextField(
                       controller: _tokenCtrl,
                       obscureText: true,
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         labelText: 'GitHub PAT',
                         hintText: 'ghp_••••••••••••',
+                        helperText: l10n.t('githubTokenHelper'),
                       ),
                     ),
                     const SizedBox(height: 10),

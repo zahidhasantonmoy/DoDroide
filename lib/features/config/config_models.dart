@@ -108,7 +108,103 @@ class ConfigDefaults {
     ],
     'fallbackOrder': ['provider-a', 'provider-b'],
     'planningModel': 'auto',
+    // The model's total context window, in tokens. The compactor reserves a
+    // margin for the reply and compacts against the rest.
+    'contextWindowTokens': 128000,
     'limits': {'maxRetries': 3, 'cooldownOnRateLimitSec': 60},
+  };
+
+  /// Model Router v2 configuration default (§8).
+  static Map<String, dynamic> routerV2Config() => {
+    'configVersion': 2,
+    'providers': [
+      {
+        'id': 'freellm',
+        'kind': 'openai_compat',
+        'base_url': 'https://api.openai.com/v1',
+        'keys_pool': 20,
+      },
+      {
+        'id': 'ollama-pc',
+        'kind': 'openai_compat',
+        'base_url': 'http://192.168.1.20:11434/v1',
+        'health': '60s',
+      },
+      {
+        'id': 'lmstudio-pc',
+        'kind': 'openai_compat',
+        'base_url': 'http://192.168.1.20:1234/v1',
+        'health': '60s',
+      },
+      {
+        'id': 'termux-local',
+        'kind': 'openai_compat',
+        'base_url': 'http://127.0.0.1:8080/v1',
+        'health': '60s',
+        'is_phone_local': true,
+      },
+    ],
+    'models': [
+      {
+        'id': 'plan-strong',
+        'provider': 'freellm',
+        'model': 'deepseek-chat',
+        'tier': 'strong',
+        'context_limit': 128000,
+      },
+      {
+        'id': 'code-cheap',
+        'provider': 'freellm',
+        'model': 'deepseek-coder',
+        'tier': 'cheap',
+        'context_limit': 128000,
+      },
+      {
+        'id': 'mid-review',
+        'provider': 'freellm',
+        'model': 'deepseek-chat',
+        'tier': 'mid',
+        'context_limit': 128000,
+      },
+      {
+        'id': 'local-qwen',
+        'provider': 'ollama-pc',
+        'model': 'qwen2.5-coder:14b',
+        'tier': 'local',
+        'context_limit': 32768,
+      },
+      {
+        'id': 'local-tiny',
+        'provider': 'lmstudio-pc',
+        'model': 'qwen2.5:3b',
+        'tier': 'local',
+        'context_limit': 16384,
+      },
+    ],
+    'roles': {
+      'supervisor': {'chain': ['plan-strong']},
+      'verifier': {'chain': ['mid-review']},
+      'worker': {'chain': ['code-cheap', 'local-qwen']},
+    },
+    'task_routes': {
+      'plan': {'model': 'plan-strong'},
+      'code_simple': {'model': 'code-cheap'},
+      'code_hard': {'model': 'plan-strong'},
+      'summarize': {'model': 'local-tiny', 'fallback': 'code-cheap'},
+      'classify_inbox': {'model': 'local-tiny', 'fallback': 'rules'},
+      'diff_review': {'model': 'mid-review'},
+    },
+    'policy': {
+      'local_first_when_pc_on_same_wifi': true,
+      'escalate_on': [
+        'invalid_json_x2',
+        'verify_fail_after_repair',
+        'timeout',
+        'verdict_quality_fail',
+      ],
+      'max_escalations': 1,
+      'fallback_when_pc_offline': ['code-cheap'],
+    },
   };
 
   static Map<String, dynamic> permissionsConfig() => {

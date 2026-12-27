@@ -5,6 +5,9 @@ import '../../core/i18n/app_localizations.dart';
 import '../../core/theme/cadence_theme.dart';
 import '../../core/theme/cadence_typography.dart';
 import '../../core/widgets/cadence_widgets.dart';
+import '../../engine/goal/goal_models.dart';
+import '../goal/goal_controller.dart';
+import '../goal/goal_widgets.dart';
 import '../ide/ide_controller.dart';
 import '../storage/storage_models.dart';
 import '../storage/storage_repository.dart';
@@ -167,6 +170,10 @@ class ProjectsHomeScreen extends ConsumerWidget {
                         _StorageBar(storage: storage),
                         const SizedBox(height: 12),
                       ],
+
+                      // Stitch Goals Section (Screen 6: Projects Home — Goals)
+                      const _ProjectsGoalsSection(),
+                      const SizedBox(height: 12),
 
                       if (safeMode) ...[
                         CadenceStateCard(
@@ -922,4 +929,247 @@ class _SparklinePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _SparklinePainter oldDelegate) =>
       oldDelegate.color != color || oldDelegate.seed != seed;
+}
+
+class _ProjectsGoalsSection extends ConsumerWidget {
+  const _ProjectsGoalsSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.cadence;
+    final l10n = AppLocalizations.of(context);
+    final goalState = ref.watch(goalControllerProvider);
+    final interrupted = goalState.interruptedGoal;
+    final goals = goalState.goals;
+
+    if (goals.isEmpty && interrupted == null) {
+      return const SizedBox.shrink();
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.flag_outlined, size: 17, color: c.modeGoal),
+            const SizedBox(width: 6),
+            Text(
+              l10n.t('goalGoals'),
+              style: CadenceTypography.titleSm.copyWith(color: c.onSurface),
+            ),
+            const Spacer(),
+            TextButton(
+              onPressed: () => context.go('/settings/autopilot'),
+              child: Text(
+                l10n.t('goalAutopilotLimits'),
+                style: CadenceTypography.labelSm.copyWith(color: c.accent),
+              ),
+            ),
+          ],
+        ),
+        if (interrupted != null) ...[
+          Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: c.modeGoalContainer,
+              borderRadius: BorderRadius.circular(CadenceSpacing.radiusMd),
+              border: Border.all(color: c.modeGoal),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.t('goalInterruptedBanner'),
+                        style: CadenceTypography.titleSm.copyWith(
+                          color: c.onModeGoalContainer,
+                        ),
+                      ),
+                      Text(
+                        interrupted.goal,
+                        style: CadenceTypography.bodySm.copyWith(
+                          color: c.onModeGoalContainer,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => ref
+                      .read(goalControllerProvider.notifier)
+                      .discardGoal(interrupted.id),
+                  child: Text(
+                    l10n.t('goalDiscard'),
+                    style: TextStyle(color: c.onModeGoalContainer),
+                  ),
+                ),
+                CadenceButton(
+                  label: l10n.t('goalResume'),
+                  onPressed: () {
+                    ref
+                        .read(goalControllerProvider.notifier)
+                        .resumeGoal(interrupted.id);
+                    context.go('/chat');
+                  },
+                ),
+              ],
+            ),
+          ),
+        ],
+        for (final g in goals.take(5))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _GoalSummaryCard(goal: g),
+          ),
+      ],
+    );
+  }
+}
+
+class _GoalSummaryCard extends ConsumerWidget {
+  const _GoalSummaryCard({required this.goal});
+
+  final GoalRecord goal;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.cadence;
+    final l10n = AppLocalizations.of(context);
+    final (label, tone) = goalStatusBadge(goal.status);
+
+    return Material(
+      color: c.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(CadenceSpacing.radiusMd),
+      child: InkWell(
+        onTap: () => context.go(
+          goal.status == GoalStatus.done
+              ? '/goals/${goal.id}/summary'
+              : '/goals/${goal.id}/activity',
+        ),
+        onLongPress: () => _showGoalActions(context, ref),
+        borderRadius: BorderRadius.circular(CadenceSpacing.radiusMd),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(CadenceSpacing.radiusMd),
+            border: Border.all(
+              color: goal.status == GoalStatus.blocked
+                  ? c.warning
+                  : (goal.status == GoalStatus.running
+                        ? c.modeGoal
+                        : c.outlineVariant),
+            ),
+          ),
+          child: Row(
+            children: [
+              GoalProgressRing(
+                completed: goal.completedTaskCount,
+                total: goal.totalTaskCount,
+                size: 42,
+                strokeWidth: 4,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      goal.goal,
+                      style: CadenceTypography.titleSm.copyWith(
+                        color: c.onSurface,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 4),
+                    CadenceStatusChip(label: label, tone: tone),
+                  ],
+                ),
+              ),
+              if (goal.status == GoalStatus.blocked)
+                TextButton(
+                  onPressed: () => context.go('/goals/${goal.id}/approvals'),
+                  child: Text(l10n.t('commonApprove')),
+                )
+              else if (goal.status == GoalStatus.paused)
+                TextButton(
+                  onPressed: () => ref
+                      .read(goalControllerProvider.notifier)
+                      .resumeGoal(goal.id),
+                  child: Text(l10n.t('goalResume')),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showGoalActions(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final notifier = ref.read(goalControllerProvider.notifier);
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Align(
+        alignment: Alignment.bottomCenter,
+        child: BottomSheetShell(
+          title: 'Goal actions',
+          onClose: () => Navigator.of(ctx).pop(),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.play_arrow),
+                  title: Text(l10n.t('goalResume')),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    notifier.resumeGoal(goal.id);
+                    context.go('/chat');
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.download_outlined),
+                  title: Text(l10n.t('goalExportLogs')),
+                  onTap: () async {
+                    Navigator.of(ctx).pop();
+                    await notifier.exportLogsZip(goal.id);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.chat_outlined),
+                  title: const Text('View in chat'),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    context.go('/chat');
+                  },
+                ),
+                ListTile(
+                  leading: Icon(
+                    Icons.delete_outline,
+                    color: context.cadence.error,
+                  ),
+                  title: Text(
+                    l10n.t('goalDiscard'),
+                    style: TextStyle(color: context.cadence.error),
+                  ),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    notifier.discardGoal(goal.id);
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

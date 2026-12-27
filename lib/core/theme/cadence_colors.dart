@@ -53,6 +53,10 @@ class CadenceColors extends ThemeExtension<CadenceColors> {
     this.onModeBuild = const Color(0xFFFFFFFF),
     this.modeBuildContainer = const Color(0xFF1E1B4B),
     this.onModeBuildContainer = const Color(0xFFC7D2FE),
+    this.modeGoal = const Color(0xFF7C3AED),
+    this.onModeGoal = const Color(0xFFFFFFFF),
+    this.modeGoalContainer = const Color(0xFF2E1065),
+    this.onModeGoalContainer = const Color(0xFFDDD6FE),
   });
 
   final Color primary;
@@ -101,6 +105,10 @@ class CadenceColors extends ThemeExtension<CadenceColors> {
   final Color onModeBuild;
   final Color modeBuildContainer;
   final Color onModeBuildContainer;
+  final Color modeGoal;
+  final Color onModeGoal;
+  final Color modeGoalContainer;
+  final Color onModeGoalContainer;
 
   static const dark = CadenceColors(
     primary: Color(0xFF4F46E5),
@@ -147,6 +155,10 @@ class CadenceColors extends ThemeExtension<CadenceColors> {
     onModeBuild: Color(0xFFFFFFFF),
     modeBuildContainer: Color(0xFF1E1B4B),
     onModeBuildContainer: Color(0xFFC7D2FE),
+    modeGoal: Color(0xFF7C3AED),
+    onModeGoal: Color(0xFFFFFFFF),
+    modeGoalContainer: Color(0xFF2E1065),
+    onModeGoalContainer: Color(0xFFDDD6FE),
   );
 
   static const light = CadenceColors(
@@ -194,6 +206,10 @@ class CadenceColors extends ThemeExtension<CadenceColors> {
     onModeBuild: Color(0xFFFFFFFF),
     modeBuildContainer: Color(0xFFE0E7FF),
     onModeBuildContainer: Color(0xFF312E81),
+    modeGoal: Color(0xFF7C3AED),
+    onModeGoal: Color(0xFFFFFFFF),
+    modeGoalContainer: Color(0xFFEDE9FE),
+    onModeGoalContainer: Color(0xFF4C1D95),
   );
 
   @override
@@ -242,6 +258,10 @@ class CadenceColors extends ThemeExtension<CadenceColors> {
     Color? onModeBuild,
     Color? modeBuildContainer,
     Color? onModeBuildContainer,
+    Color? modeGoal,
+    Color? onModeGoal,
+    Color? modeGoalContainer,
+    Color? onModeGoalContainer,
   }) {
     return CadenceColors(
       primary: primary ?? this.primary,
@@ -290,6 +310,10 @@ class CadenceColors extends ThemeExtension<CadenceColors> {
       onModeBuild: onModeBuild ?? this.onModeBuild,
       modeBuildContainer: modeBuildContainer ?? this.modeBuildContainer,
       onModeBuildContainer: onModeBuildContainer ?? this.onModeBuildContainer,
+      modeGoal: modeGoal ?? this.modeGoal,
+      onModeGoal: onModeGoal ?? this.onModeGoal,
+      modeGoalContainer: modeGoalContainer ?? this.modeGoalContainer,
+      onModeGoalContainer: onModeGoalContainer ?? this.onModeGoalContainer,
     );
   }
 
@@ -423,6 +447,18 @@ class CadenceColors extends ThemeExtension<CadenceColors> {
       onModeBuildContainer: Color.lerp(
         onModeBuildContainer,
         other.onModeBuildContainer,
+        t,
+      )!,
+      modeGoal: Color.lerp(modeGoal, other.modeGoal, t)!,
+      onModeGoal: Color.lerp(onModeGoal, other.onModeGoal, t)!,
+      modeGoalContainer: Color.lerp(
+        modeGoalContainer,
+        other.modeGoalContainer,
+        t,
+      )!,
+      onModeGoalContainer: Color.lerp(
+        onModeGoalContainer,
+        other.onModeGoalContainer,
         t,
       )!,
     );

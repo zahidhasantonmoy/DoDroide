@@ -37,12 +37,18 @@ class EngineServer {
     this.preferredPort = 4096,
     this.onStopAll,
     this.onScheduleTrigger,
+    this.onGoalPause,
+    this.onGoalStop,
+    this.onPcModeStop,
   });
 
   final EngineAuth auth;
   final int preferredPort;
   final Future<void> Function()? onStopAll;
   final Future<void> Function(String taskId)? onScheduleTrigger;
+  final Future<void> Function(String goalId)? onGoalPause;
+  final Future<void> Function(String goalId)? onGoalStop;
+  final Future<void> Function()? onPcModeStop;
 
   HttpServer? _server;
   int? _boundPort;
@@ -75,6 +81,9 @@ class EngineServer {
       ..post('/tasks', _handleEnqueueTask)
       ..post('/tasks/<id>/cancel', _handleCancelTask)
       ..post('/schedules/<id>/trigger', _handleTriggerSchedule)
+      ..post('/goals/<id>/pause', _handleGoalPause)
+      ..post('/goals/<id>/stop', _handleGoalStop)
+      ..post('/pc-mode/stop', _handlePcModeStop)
       ..post(McpLoopbackServer.routePath, mcpLoopback.handle);
 
     final handler = const Pipeline()
@@ -181,6 +190,24 @@ class EngineServer {
       'pendingApprovals': _pendingApprovals.length,
       'queuedTasks': _queuedTasks.length,
     });
+  }
+
+  Future<Response> _handleGoalPause(Request req, String id) async {
+    await onGoalPause?.call(id);
+    _eventBus.add({'type': 'goal_pause', 'goalId': id});
+    return _json(200, {'ok': true, 'goalId': id});
+  }
+
+  Future<Response> _handleGoalStop(Request req, String id) async {
+    await onGoalStop?.call(id);
+    _eventBus.add({'type': 'goal_stop', 'goalId': id});
+    return _json(200, {'ok': true, 'goalId': id});
+  }
+
+  Future<Response> _handlePcModeStop(Request req) async {
+    await onPcModeStop?.call();
+    _eventBus.add({'type': 'pc_mode_stop'});
+    return _json(200, {'ok': true});
   }
 
   Future<Response> _handleStopAll(Request req) async {

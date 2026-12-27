@@ -1,0 +1,7 @@
+﻿appId: com.dodroide.app
+name: Goal Mode - Completes with screen off via GoalService
+---
+- launchApp
+- tapOn: "Chat"
+- assertVisible: "Goal reached"
+

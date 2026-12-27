@@ -10,7 +10,11 @@ class AppLocalizations {
   final Locale locale;
   final Map<String, String> _strings;
 
-  static const supportedLocales = [Locale('en')];
+  /// Languages the app ships. Bengali is first-class, not a fallback: the
+  /// roadmap's Definition of Done requires both.
+  static const supportedLocales = [Locale('en'), Locale('bn')];
+
+  static const List<String> supportedCodes = ['en', 'bn'];
 
   static AppLocalizations of(BuildContext context) {
     return Localizations.of<AppLocalizations>(context, AppLocalizations) ??
@@ -70,16 +74,21 @@ class _AppLocalizationsDelegate
   static final Map<String, AppLocalizations> _cache = {};
 
   @override
-  bool isSupported(Locale locale) => locale.languageCode == 'en';
+  bool isSupported(Locale locale) =>
+      AppLocalizations.supportedCodes.contains(locale.languageCode);
 
   @override
   Future<AppLocalizations> load(Locale locale) {
-    const code = 'en';
+    // Previously this hardcoded 'en' and discarded the requested locale, so
+    // selecting any other language silently did nothing.
+    final code = AppLocalizations.supportedCodes.contains(locale.languageCode)
+        ? locale.languageCode
+        : 'en';
     final cached = _cache[code];
     if (cached != null) {
       return SynchronousFuture<AppLocalizations>(cached);
     }
-    return _loadAsync(const Locale('en'), code);
+    return _loadAsync(Locale(code), code);
   }
 
   Future<AppLocalizations> _loadAsync(Locale locale, String code) async {

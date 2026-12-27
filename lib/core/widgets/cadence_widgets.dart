@@ -78,6 +78,7 @@ enum CadenceChipTone {
   plan,
   ask,
   build,
+  goal,
 }
 
 class CadenceStatusChip extends StatelessWidget {
@@ -145,6 +146,12 @@ class CadenceStatusChip extends StatelessWidget {
         c.onModeBuildContainer,
         c.modeBuild,
         c.modeBuild,
+      ),
+      CadenceChipTone.goal => (
+        c.modeGoalContainer,
+        c.onModeGoalContainer,
+        c.modeGoal,
+        c.modeGoal,
       ),
     };
 

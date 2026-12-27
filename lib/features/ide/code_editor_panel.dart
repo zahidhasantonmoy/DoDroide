@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/theme/cadence_theme.dart';
+import '../config/config_repository.dart';
 import '../../core/theme/cadence_typography.dart';
 import '../../core/widgets/cadence_widgets.dart';
 import '../chat/chat_controller.dart';
@@ -50,6 +51,7 @@ class _CodeEditorPanelState extends ConsumerState<CodeEditorPanel> {
   @override
   Widget build(BuildContext context) {
     final c = context.cadence;
+    final editorPrefs = ref.watch(editorPrefsProvider);
     final stateAsync = ref.watch(ideControllerProvider);
 
     return stateAsync.when(
@@ -270,27 +272,14 @@ class _CodeEditorPanelState extends ConsumerState<CodeEditorPanel> {
                 child: Container(
                   color: c.surface,
                   padding: const EdgeInsets.all(8),
-                  child: TextField(
-                    controller: _ctrl,
-                    readOnly: tab.isLargeFileTruncated,
-                    maxLines: null,
-                    expands: true,
-                    scrollPadding: const EdgeInsets.only(bottom: 120),
-                    textAlignVertical: TextAlignVertical.top,
-                    onChanged: (val) => ref
-                        .read(ideControllerProvider.notifier)
-                        .updateTabContent(tab.relativePath, val),
-                    style: CadenceTypography.monoMd.copyWith(
-                      color: c.onSurface,
-                      height: 1.55,
-                    ),
-                    decoration: const InputDecoration(
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      filled: false,
-                      contentPadding: EdgeInsets.all(8),
-                    ),
+                  // editor.fontSize / editor.wordWrap, previously ignored.
+                  // A TextField has no wrap switch, so turning wrapping off
+                  // means giving it room to overflow and scrolling sideways.
+                  child: _buildEditorField(
+                    context,
+                    tab: tab,
+                    prefs: editorPrefs,
+                    color: c.onSurface,
                   ),
                 ),
               ),
@@ -298,6 +287,61 @@ class _CodeEditorPanelState extends ConsumerState<CodeEditorPanel> {
           ],
         );
       },
+    );
+  }
+
+  /// The code field itself, honouring `editor.fontSize` and `editor.wordWrap`.
+  ///
+  /// With wrapping on, the field fills the pane and breaks long lines. With it
+  /// off, the field is laid out wider than the pane inside a horizontal
+  /// scroller, which is how a code editor is expected to behave.
+  Widget _buildEditorField(
+    BuildContext context, {
+    required EditorTab tab,
+    required EditorPrefs prefs,
+    required Color color,
+  }) {
+    final style = CadenceTypography.monoMd.copyWith(
+      color: color,
+      height: 1.55,
+      fontSize: prefs.fontSize,
+    );
+
+    Widget field({required bool expands}) => TextField(
+      controller: _ctrl,
+      readOnly: tab.isLargeFileTruncated,
+      maxLines: null,
+      expands: expands,
+      scrollPadding: const EdgeInsets.only(bottom: 120),
+      textAlignVertical: TextAlignVertical.top,
+      keyboardType: TextInputType.multiline,
+      onChanged: (val) => ref
+          .read(ideControllerProvider.notifier)
+          .updateTabContent(tab.relativePath, val),
+      style: style,
+      decoration: const InputDecoration(
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        filled: false,
+        contentPadding: EdgeInsets.all(8),
+      ),
+    );
+
+    if (prefs.wordWrap) return field(expands: true);
+
+    // Roughly 200 columns at the chosen size: wide enough that typical code
+    // does not wrap, without allocating an unbounded surface.
+    final noWrapWidth = prefs.fontSize * 0.62 * 200;
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minWidth: MediaQuery.sizeOf(context).width,
+          maxWidth: noWrapWidth,
+        ),
+        child: field(expands: false),
+      ),
     );
   }
 }

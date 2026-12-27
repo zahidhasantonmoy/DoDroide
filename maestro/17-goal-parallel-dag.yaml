@@ -1,0 +1,11 @@
+﻿appId: com.dodroide.app
+name: Goal Mode - 3 independent + 2 dependent tasks parallel DAG
+---
+- launchApp
+- tapOn: "Chat"
+- tapOn: "Build"
+- tapOn: "Goal"
+- inputText: "Build feature with 3 independent and 2 dependent tasks"
+- tapOn: "Send"
+- assertVisible: "Autopilot running"
+

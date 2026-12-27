@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import '../../core/i18n/app_localizations.dart';
 import '../../core/theme/cadence_theme.dart';
 import '../../core/theme/cadence_typography.dart';
 import '../../core/widgets/cadence_widgets.dart';
@@ -100,6 +101,7 @@ class _BrowserAgentScreenState extends ConsumerState<BrowserAgentScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.cadence;
+    final l10n = AppLocalizations.of(context);
     final state = ref.watch(browserControllerProvider);
     final isTablet = MediaQuery.sizeOf(context).width >= 760;
 
@@ -244,6 +246,62 @@ class _BrowserAgentScreenState extends ConsumerState<BrowserAgentScreen> {
               ],
             ),
           ),
+
+          // Live agent activity: what the AI is doing in the page, right now.
+          // The matching visual is the highlight the engine draws on the
+          // element itself before it acts.
+          if (state.agentActivity != null)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 7,
+              ),
+              decoration: BoxDecoration(
+                color: c.primary.withValues(alpha: 0.13),
+                border: Border(bottom: BorderSide(color: c.primary)),
+              ),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 13,
+                    height: 13,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      valueColor: AlwaysStoppedAnimation<Color>(c.primary),
+                    ),
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
+                      state.agentActivity!,
+                      overflow: TextOverflow.ellipsis,
+                      style: CadenceTypography.bodySm.copyWith(
+                        color: c.onSurface,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (!state.isTakeOver)
+                    TextButton(
+                      onPressed: () => ref
+                          .read(browserControllerProvider.notifier)
+                          .toggleTakeOver(),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        minimumSize: const Size(0, 32),
+                      ),
+                      child: Text(
+                        l10n.t('browserTakeOver'),
+                        style: CadenceTypography.bodySm.copyWith(
+                          color: c.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
 
           // Main Area (~70%): Preview + Floating Amber Approval Card
           Expanded(

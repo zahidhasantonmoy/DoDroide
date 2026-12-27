@@ -8,6 +8,10 @@ environment:
 
 dependencies:
   crypto: ^3.0.6
+  # Pulled in by GlobalCupertinoLocalizations: Cupertino widgets reference the
+  # CupertinoIcons family, and without the package the icon font is missing at
+  # build time. Tree-shaking keeps the bundled cost to a few hundred bytes.
+  cupertino_icons: ^1.0.8
   flutter:
     sdk: flutter
   flutter_localizations:
@@ -35,6 +39,9 @@ flutter:
   uses-material-design: true
   assets:
     - assets/i18n/en.json
+    - assets/i18n/bn.json
+    - assets/web_remote/
+    - assets/web_remote/vendor/
   fonts:
     - family: RedHatText
       fonts:

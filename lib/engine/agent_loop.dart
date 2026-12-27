@@ -47,6 +47,26 @@ class AgentLoopEvent {
   final String? model;
 }
 
+/// Tokens consumed by one model response, handed to the usage tracker.
+class UsageReport {
+  const UsageReport({
+    required this.provider,
+    required this.model,
+    required this.promptTokens,
+    required this.completionTokens,
+  });
+
+  final String provider;
+  final String model;
+  final int promptTokens;
+  final int completionTokens;
+
+  int get totalTokens => promptTokens + completionTokens;
+}
+
+/// Receives one [UsageReport] per completion.
+typedef UsageSink = void Function(UsageReport report);
+
 /// Pro Coding Agent Loop:
 /// - 25-step budget with automatic mid-run context compaction
 /// - Compact Repo Map + Pro engineering system prompt
@@ -69,6 +89,7 @@ class AgentLoop {
     this.enableStreaming = true,
     this.activeFilePath,
     this.agentsMdCache,
+    this.onUsage,
   });
 
   final LlmRouter router;
@@ -86,6 +107,10 @@ class AgentLoop {
 
   /// Session-scoped cache of the merged AGENTS.md block.
   final AgentsMdCache? agentsMdCache;
+
+  /// Optional sink for per-completion token counts. Null in tests and in any
+  /// caller that does not track usage.
+  final UsageSink? onUsage;
   final int maxSteps;
   final int inlineOutputLimit;
   final bool enableStreaming;
@@ -113,7 +138,7 @@ class AgentLoop {
   /// in flight. A live run gates through its own `tools.registry`, so MCP and
   /// skill-scoped tools are covered too.
   static final ToolRegistry _builtinRegistry = ToolRegistry()
-    ..registerAll(BuiltinTools.providers());
+    ..registerAll(BuiltinTools.providers(), protected: true);
 
   static bool isToolAllowedInMode(AgentMode mode, String toolName) {
     return _builtinRegistry.isAllowedInMode(mode, toolName);
@@ -124,7 +149,7 @@ class AgentLoop {
       AgentMode.planning => 'Plan mode: read-only ($toolName blocked).',
       AgentMode.ask =>
         'Ask mode: tools disabled except web_fetch ($toolName blocked).',
-      AgentMode.fast => 'Blocked: $toolName',
+      AgentMode.fast || AgentMode.goal => 'Blocked: $toolName',
     };
   }
 
@@ -185,6 +210,8 @@ Mode: ASK (NO PROJECT TOOLS).
 ''',
       AgentMode.fast =>
         '\nMode: FAST. Inspect before editing, apply minimal surgical patches, and verify your changes.',
+      AgentMode.goal =>
+        '\nMode: GOAL WORKER (AUTOPILOT). Execute only your assigned task and acceptance criteria. Read the goal journal first, make minimal surgical edits, run the verify command, and append <=3 bullet lines to the journal at completion.',
     };
 
     final repoSection = repoMap.isNotEmpty
@@ -216,11 +243,30 @@ Mode: ASK (NO PROJECT TOOLS).
     // Registry-derived, memoized per mode — no per-send schema rebuild.
     final toolSchemas = tools.registry.schemasFor(mode);
 
+    // The originating prompt rides along, so an interrupted run can actually
+    // be resumed. Without it the journal recorded that work was lost but not
+    // what the work was.
+    // Redacted first: the journal lands in the project tree, which on the
+    // default shared-storage root any app can read. Tool output and chat
+    // history already go through the guard; this path must too.
+    final rawPrompt = conversation.lastWhere(
+      (m) => m['role'] == 'user',
+      orElse: () => const <String, dynamic>{},
+    )['content'];
+    final lastUserPrompt = rawPrompt is String
+        ? tools.context.guard.redact(rawPrompt)
+        : null;
+
     await _logJournal(
       sessionId,
       JournalEventType.runStarted,
       0,
       'Pro agent run started (${mode.name})',
+      payload: {
+        'mode': mode.name,
+        if (lastUserPrompt != null && lastUserPrompt.isNotEmpty)
+          'prompt': lastUserPrompt,
+      },
     );
 
     var activeProviders = List<ProviderEndpoint>.from(providers);
@@ -317,6 +363,17 @@ Mode: ASK (NO PROJECT TOOLS).
             ),
           );
         },
+      );
+
+      // Token accounting. The router has always reported these; until the
+      // usage tracker existed nothing consumed them.
+      onUsage?.call(
+        UsageReport(
+          provider: resp.providerName,
+          model: resp.model,
+          promptTokens: resp.promptTokens,
+          completionTokens: resp.completionTokens,
+        ),
       );
 
       // Dual Tool-Call Parser: native OpenAI tool_calls OR XML/JSON fallback
@@ -490,9 +547,13 @@ Mode: ASK (NO PROJECT TOOLS).
           }
         }
 
-        final bounded = rawResult.length > inlineOutputLimit
-            ? '${rawResult.substring(0, inlineOutputLimit)}\n...[truncated]'
-            : rawResult;
+        // Redact before bounding, so a key cannot survive by sitting past the
+        // truncation point, and before the result reaches either the UI or the
+        // provider payload below.
+        final guarded = tools.context.guard.redact(rawResult);
+        final bounded = guarded.length > inlineOutputLimit
+            ? '${guarded.substring(0, inlineOutputLimit)}\n...[truncated]'
+            : guarded;
 
         // Stuck-loop detector: escalate to Tier-1 coding model after 2 repeat failures
         if (bounded.startsWith('Error:')) {
@@ -562,8 +623,9 @@ Mode: ASK (NO PROJECT TOOLS).
     String sessionId,
     JournalEventType type,
     int stepIndex,
-    String summary,
-  ) async {
+    String summary, {
+    Map<String, dynamic> payload = const {},
+  }) async {
     if (journal == null) return;
     try {
       await journal!.append(
@@ -575,6 +637,7 @@ Mode: ASK (NO PROJECT TOOLS).
           stepIndex: stepIndex,
           summary: summary,
           timestamp: DateTime.now(),
+          payload: payload,
         ),
       );
     } catch (_) {}

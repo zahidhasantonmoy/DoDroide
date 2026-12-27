@@ -1,4 +1,5 @@
 import 'package:http/http.dart' as http;
+import '../../core/security/secret_guard.dart';
 import '../../features/browser/browser_engine.dart';
 import '../../features/storage/storage_backend.dart';
 import '../key_pool_store.dart';
@@ -7,7 +8,8 @@ import 'snapshot_manager.dart';
 import 'tool_provider.dart';
 import 'tool_registry.dart';
 
-export 'tool_provider.dart' show CommandExecutorHook, BrowserOpenHook;
+export 'tool_provider.dart'
+    show CommandExecutorHook, BrowserOpenHook, BrowserActivityHook;
 
 /// Binds a [ToolRegistry] and a [ToolContext] together for one agent run.
 ///
@@ -25,10 +27,12 @@ class AgentTools {
     this.browserOpenHook,
     this.browserDriver,
     this.searchEndpoints = const [],
+    this.browserActivityHook,
+    SecretGuard? guard,
     http.Client? httpClient,
     ToolRegistry? registry,
   }) : _ownsRegistry = registry == null,
-       registry = registry ?? (ToolRegistry()..registerAll(BuiltinTools.providers())) {
+       registry = registry ?? (ToolRegistry()..registerAll(BuiltinTools.providers(), protected: true)) {
     context = ToolContext(
       backend: backend,
       projectRelativeRoot: projectRelativeRoot,
@@ -37,6 +41,8 @@ class AgentTools {
       browserOpenHook: browserOpenHook,
       browserDriver: browserDriver,
       searchEndpoints: searchEndpoints,
+      browserActivityHook: browserActivityHook,
+      guard: guard,
       httpClient: httpClient,
     );
   }
@@ -48,6 +54,7 @@ class AgentTools {
   final BrowserOpenHook? browserOpenHook;
   final BrowserAutomationDriver? browserDriver;
   final List<SearchEndpoint> searchEndpoints;
+  final BrowserActivityHook? browserActivityHook;
 
   /// The capability registry backing this run.
   final ToolRegistry registry;
@@ -71,7 +78,48 @@ class AgentTools {
   Future<String> execute(String name, Map<String, dynamic> args) async {
     final provider = registry.lookup(name);
     if (provider == null) return 'Unknown tool: $name';
-    return provider.execute(args, context);
+    // Live view: report browser work as it happens, so the user can watch the
+    // agent drive the page instead of reading the log afterwards.
+    final isBrowserTool = name.startsWith('browser_');
+    if (isBrowserTool) {
+      context.browserActivityHook?.call(describeBrowserActivity(name, args));
+    }
+    try {
+      return await provider.execute(args, context);
+    } on BlockedPathException catch (e) {
+      // Surfaced as a normal tool error, not a thrown exception: the agent
+      // loop keys its retry logic off the `Error:` prefix, and a guard hit is
+      // a refusal the model should see and route around, not a crash.
+      return 'Error: "${e.path}" is protected by guard.blockedPaths '
+          '("${e.pattern}") in config.json. Ask the user to edit that list if '
+          'this file genuinely needs to be read or written.';
+    } finally {
+      if (isBrowserTool) context.browserActivityHook?.call(null);
+    }
+  }
+
+  /// A short, human sentence for the browser live-activity banner.
+  static String describeBrowserActivity(
+    String name,
+    Map<String, dynamic> args,
+  ) {
+    final target =
+        (args['text'] as String?) ??
+        (args['selector'] as String?) ??
+        (args['ref'] != null ? 'ref #${args['ref']}' : null);
+    return switch (name) {
+      'browser_open' => 'Opening ${args['url'] ?? 'page'}',
+      'browser_snapshot' => 'Reading the page',
+      'browser_click' => 'Clicking ${target ?? 'an element'}',
+      'browser_type' =>
+        args['submit'] == true
+            ? 'Filling ${target ?? 'a field'} and submitting'
+            : 'Typing into ${target ?? 'a field'}',
+      'browser_press_key' => 'Pressing ${args['key'] ?? 'a key'}',
+      'browser_scroll' => 'Scrolling ${args['direction'] ?? 'down'}',
+      'browser_extract' => 'Extracting page content',
+      _ => 'Working in the browser',
+    };
   }
 
   /// Releases a privately-owned registry. A shared (engine-owned) registry is

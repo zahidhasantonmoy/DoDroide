@@ -12,8 +12,21 @@ class CadenceTypography {
   static const String bodyFamily = 'InstrumentSans';
   static const String monoFamily = 'SplineSansMono';
 
+  /// Every bundled face is Latin-only, so any non-Latin script (Bengali
+  /// first) has to resolve through the platform. Naming the Noto families
+  /// explicitly keeps Bengali on a real typeface instead of relying on
+  /// whatever the device happens to pick, which is what made the app
+  /// English-only in practice.
+  static const List<String> scriptFallback = [
+    'Noto Sans Bengali',
+    'Noto Serif Bengali',
+    'Noto Sans',
+    'Roboto',
+  ];
+
   static const TextStyle displayLg = TextStyle(
     fontFamily: headlineFamily,
+    fontFamilyFallback: scriptFallback,
     fontSize: 36,
     fontWeight: FontWeight.w700,
     height: 42 / 36,
@@ -22,6 +35,7 @@ class CadenceTypography {
 
   static const TextStyle displayLgMobile = TextStyle(
     fontFamily: headlineFamily,
+    fontFamilyFallback: scriptFallback,
     fontSize: 28,
     fontWeight: FontWeight.w700,
     height: 34 / 28,
@@ -30,6 +44,7 @@ class CadenceTypography {
 
   static const TextStyle headlineLg = TextStyle(
     fontFamily: headlineFamily,
+    fontFamilyFallback: scriptFallback,
     fontSize: 24,
     fontWeight: FontWeight.w700,
     height: 30 / 24,
@@ -38,6 +53,7 @@ class CadenceTypography {
 
   static const TextStyle headlineMd = TextStyle(
     fontFamily: headlineFamily,
+    fontFamilyFallback: scriptFallback,
     fontSize: 20,
     fontWeight: FontWeight.w600,
     height: 26 / 20,
@@ -46,6 +62,7 @@ class CadenceTypography {
 
   static const TextStyle titleLg = TextStyle(
     fontFamily: headlineFamily,
+    fontFamilyFallback: scriptFallback,
     fontSize: 16,
     fontWeight: FontWeight.w600,
     height: 22 / 16,
@@ -54,6 +71,7 @@ class CadenceTypography {
 
   static const TextStyle titleMd = TextStyle(
     fontFamily: headlineFamily,
+    fontFamilyFallback: scriptFallback,
     fontSize: 16,
     fontWeight: FontWeight.w600,
     height: 22 / 16,
@@ -62,6 +80,7 @@ class CadenceTypography {
 
   static const TextStyle titleSm = TextStyle(
     fontFamily: headlineFamily,
+    fontFamilyFallback: scriptFallback,
     fontSize: 14,
     fontWeight: FontWeight.w600,
     height: 20 / 14,
@@ -70,6 +89,7 @@ class CadenceTypography {
 
   static const TextStyle bodyMd = TextStyle(
     fontFamily: bodyFamily,
+    fontFamilyFallback: scriptFallback,
     fontSize: 14,
     fontWeight: FontWeight.w400,
     height: 21 / 14,
@@ -78,6 +98,7 @@ class CadenceTypography {
 
   static const TextStyle bodySm = TextStyle(
     fontFamily: bodyFamily,
+    fontFamilyFallback: scriptFallback,
     fontSize: 12,
     fontWeight: FontWeight.w400,
     height: 18 / 12,
@@ -86,6 +107,7 @@ class CadenceTypography {
 
   static const TextStyle labelLg = TextStyle(
     fontFamily: bodyFamily,
+    fontFamilyFallback: scriptFallback,
     fontSize: 14,
     fontWeight: FontWeight.w600,
     height: 20 / 14,
@@ -94,6 +116,7 @@ class CadenceTypography {
 
   static const TextStyle labelSm = TextStyle(
     fontFamily: bodyFamily,
+    fontFamilyFallback: scriptFallback,
     fontSize: 12,
     fontWeight: FontWeight.w600,
     height: 16 / 12,
@@ -102,6 +125,7 @@ class CadenceTypography {
 
   static const TextStyle monoMd = TextStyle(
     fontFamily: monoFamily,
+    fontFamilyFallback: scriptFallback,
     fontSize: 13,
     fontWeight: FontWeight.w400,
     height: 20 / 13,
@@ -110,6 +134,7 @@ class CadenceTypography {
 
   static const TextStyle monoSm = TextStyle(
     fontFamily: monoFamily,
+    fontFamilyFallback: scriptFallback,
     fontSize: 12,
     fontWeight: FontWeight.w500,
     height: 16 / 12,

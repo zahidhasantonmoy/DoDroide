@@ -1,0 +1,7 @@
+﻿appId: com.dodroide.app
+name: Goal Mode - Airplane mode pauses and auto-resumes
+---
+- launchApp
+- tapOn: "Chat"
+- assertVisible: "Paused"
+

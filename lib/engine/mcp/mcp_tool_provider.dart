@@ -68,7 +68,12 @@ class McpToolProvider extends ToolProvider {
     final safeServer = _sanitize(serverName);
     final safeTool = _sanitize(toolName);
     final full = 'mcp__${safeServer}__$safeTool';
-    return full.length <= 64 ? full : full.substring(0, 64);
+    if (full.length <= 64) return full;
+    // A blind substring made two long names collide, and the registry would
+    // then have one server's tool quietly standing in for another's. Keep a
+    // short digest of the full name so distinct tools stay distinct.
+    final digest = full.hashCode.toUnsigned(32).toRadixString(36);
+    return '${full.substring(0, 63 - digest.length)}_$digest';
   }
 
   static String _sanitize(String value) =>

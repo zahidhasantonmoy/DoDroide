@@ -61,6 +61,8 @@ class ProviderEndpoint {
     required this.baseUrl,
     required this.model,
     this.apiKey,
+    this.keyAlias,
+    this.contextLimit,
     this.tier = 2,
     this.fallbackModels = const [],
     this.supportsTools = true,
@@ -71,6 +73,8 @@ class ProviderEndpoint {
   final String baseUrl;
   final String model;
   final String? apiKey;
+  final String? keyAlias;
+  final int? contextLimit;
   final int tier;
   final List<String> fallbackModels;
   final bool supportsTools;
@@ -134,6 +138,7 @@ class LlmRouter {
     void Function(int secondsRemaining)? onWaitingCooldown,
     bool Function()? isCancelled,
     bool enableStreaming = true,
+    double? temperature,
   }) async {
     if (providers.isEmpty) {
       throw StateError('No LLM providers configured.');
@@ -202,7 +207,12 @@ class LlmRouter {
                 tools: provider.supportsTools ? tools : const [],
                 onDelta: onDelta,
                 enableStreaming: enableStreaming,
+                isCancelled: isCancelled,
+                temperature: temperature,
               );
+              if (isCancelled?.call() == true) {
+                throw StateError('Run cancelled by user.');
+              }
               _lastErrorByProvider.remove(provider.name);
               lastHealthyProvider = provider.name;
               return resp;
@@ -286,6 +296,8 @@ class LlmRouter {
     required List<Map<String, dynamic>> tools,
     void Function(String deltaText)? onDelta,
     required bool enableStreaming,
+    bool Function()? isCancelled,
+    double? temperature,
   }) async {
     final normalizedBase = provider.baseUrl.endsWith('/')
         ? provider.baseUrl.substring(0, provider.baseUrl.length - 1)
@@ -296,6 +308,7 @@ class LlmRouter {
       'model': model,
       'messages': messages,
       'stream': enableStreaming && onDelta != null,
+      if (temperature != null) 'temperature': temperature,
       if (tools.isNotEmpty) 'tools': tools,
     };
 
@@ -329,6 +342,7 @@ class LlmRouter {
             providerName: provider.name,
             model: model,
             onDelta: onDelta,
+            isCancelled: isCancelled,
           );
         }
         final rawBody = await streamed.stream.bytesToString();
@@ -406,6 +420,7 @@ class LlmRouter {
     required String providerName,
     required String model,
     required void Function(String deltaText) onDelta,
+    bool Function()? isCancelled,
   }) async {
     final contentBuf = StringBuffer();
     final toolBuilders = <int, _ToolCallAccumulator>{};
@@ -416,6 +431,10 @@ class LlmRouter {
         .transform(utf8.decoder)
         .transform(const LineSplitter());
     await for (final line in lines) {
+      // Stop must actually stop. Without this check the stream ran to
+      // completion after the user cancelled: tokens kept arriving, kept being
+      // billed, and kept appending to the message.
+      if (isCancelled?.call() == true) break;
       final trimmed = line.trim();
       if (!trimmed.startsWith('data:')) continue;
       final data = trimmed.substring(5).trim();

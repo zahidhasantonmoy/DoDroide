@@ -182,6 +182,8 @@ class ChatState {
     this.messages = const [],
     this.isRunning = false,
     this.tokenUsagePct = 0,
+    this.tokenUsed = 0,
+    this.tokenBudget = 0,
     this.pendingApproval,
     this.rateLimitCooldownSec = 0,
     this.undoCount = 0,
@@ -190,6 +192,7 @@ class ChatState {
     this.waitingCooldownText,
     this.pendingAttachments = const [],
     this.agentsMdNotice,
+    this.queuedPrompts = const [],
   });
 
   final String sessionId;
@@ -197,6 +200,12 @@ class ChatState {
   final List<ChatMessage> messages;
   final bool isRunning;
   final int tokenUsagePct;
+
+  /// Estimated tokens currently in the context window.
+  final int tokenUsed;
+
+  /// The compactor's budget, so the chip can show used/total at a glance.
+  final int tokenBudget;
   final ChatApprovalRequest? pendingApproval;
   final int rateLimitCooldownSec;
   final int undoCount;
@@ -208,12 +217,17 @@ class ChatState {
   /// Transient "AGENTS.md reloaded" notice shown after instruction files change.
   final String? agentsMdNotice;
 
+  /// Prompts typed while a run was in flight, sent in order once it ends.
+  final List<QueuedPrompt> queuedPrompts;
+
   ChatState copyWith({
     String? sessionId,
     AgentMode? mode,
     List<ChatMessage>? messages,
     bool? isRunning,
     int? tokenUsagePct,
+    int? tokenUsed,
+    int? tokenBudget,
     ChatApprovalRequest? pendingApproval,
     bool clearApproval = false,
     int? rateLimitCooldownSec,
@@ -226,6 +240,7 @@ class ChatState {
     List<ChatAttachment>? pendingAttachments,
     String? agentsMdNotice,
     bool clearAgentsMdNotice = false,
+    List<QueuedPrompt>? queuedPrompts,
   }) {
     return ChatState(
       sessionId: sessionId ?? this.sessionId,
@@ -233,6 +248,8 @@ class ChatState {
       messages: messages ?? this.messages,
       isRunning: isRunning ?? this.isRunning,
       tokenUsagePct: tokenUsagePct ?? this.tokenUsagePct,
+      tokenUsed: tokenUsed ?? this.tokenUsed,
+      tokenBudget: tokenBudget ?? this.tokenBudget,
       pendingApproval: clearApproval
           ? null
           : (pendingApproval ?? this.pendingApproval),
@@ -249,6 +266,29 @@ class ChatState {
       agentsMdNotice: clearAgentsMdNotice
           ? null
           : (agentsMdNotice ?? this.agentsMdNotice),
+      queuedPrompts: queuedPrompts ?? this.queuedPrompts,
     );
+  }
+}
+
+/// A prompt typed while the agent was busy, waiting its turn.
+///
+/// Attachments are captured with the prompt so a queued message sends exactly
+/// what was composed, not whatever happens to be attached when it runs.
+@immutable
+class QueuedPrompt {
+  const QueuedPrompt({
+    required this.id,
+    required this.text,
+    this.attachments = const [],
+  });
+
+  final String id;
+  final String text;
+  final List<ChatAttachment> attachments;
+
+  String get preview {
+    final flat = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    return flat.length <= 80 ? flat : '${flat.substring(0, 79)}…';
   }
 }

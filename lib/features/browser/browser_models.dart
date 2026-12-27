@@ -103,6 +103,8 @@ class BrowserState {
     this.pendingApproval,
     this.rendererCrashed = false,
     this.webViewSpawned = false,
+    this.agentActivity,
+    this.agentIsDriving = false,
   });
 
   final String currentUrl;
@@ -119,6 +121,14 @@ class BrowserState {
   final bool rendererCrashed;
   final bool webViewSpawned;
 
+  /// What the agent is doing right now, for the live activity banner.
+  /// Null when the agent is idle.
+  final String? agentActivity;
+
+  /// True while a browser tool is mid-flight, so the UI can show the agent is
+  /// in control and offer Take over.
+  final bool agentIsDriving;
+
   BrowserState copyWith({
     String? currentUrl,
     bool? isLoading,
@@ -134,6 +144,9 @@ class BrowserState {
     bool clearApproval = false,
     bool? rendererCrashed,
     bool? webViewSpawned,
+    String? agentActivity,
+    bool clearAgentActivity = false,
+    bool? agentIsDriving,
   }) {
     return BrowserState(
       currentUrl: currentUrl ?? this.currentUrl,
@@ -152,6 +165,10 @@ class BrowserState {
           : (pendingApproval ?? this.pendingApproval),
       rendererCrashed: rendererCrashed ?? this.rendererCrashed,
       webViewSpawned: webViewSpawned ?? this.webViewSpawned,
+      agentActivity: clearAgentActivity
+          ? null
+          : (agentActivity ?? this.agentActivity),
+      agentIsDriving: agentIsDriving ?? this.agentIsDriving,
     );
   }
 }

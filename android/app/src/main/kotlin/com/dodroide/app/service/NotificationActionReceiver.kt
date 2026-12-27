@@ -19,6 +19,9 @@ class NotificationActionReceiver : BroadcastReceiver() {
         const val ACTION_APPROVE = "com.dodroide.app.ACTION_APPROVE"
         const val ACTION_DENY = "com.dodroide.app.ACTION_DENY"
         const val ACTION_STOP_ALL = "com.dodroide.app.ACTION_STOP_ALL"
+        const val ACTION_GOAL_PAUSE = "com.dodroide.app.ACTION_GOAL_PAUSE"
+        const val ACTION_GOAL_STOP = "com.dodroide.app.ACTION_GOAL_STOP"
+        const val ACTION_PC_MODE_STOP = "com.dodroide.app.ACTION_PC_MODE_STOP"
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -28,6 +31,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
             return
         }
         val approvalId = intent.getStringExtra("approvalId")
+        val goalId = intent.getStringExtra("goalId") ?: GoalService.activeGoalId
         val notifId = intent.getStringExtra("notifId")?.toIntOrNull()
 
         CoroutineScope(Dispatchers.IO).launch {
@@ -56,6 +60,22 @@ class NotificationActionReceiver : BroadcastReceiver() {
                         }
                         ACTION_STOP_ALL -> {
                             postJson("http://127.0.0.1:$port/sessions/stop-all", token, "{}")
+                        }
+                        ACTION_GOAL_PAUSE -> {
+                            if (goalId != null) {
+                                postJson("http://127.0.0.1:$port/goals/$goalId/pause", token, "{}")
+                            }
+                        }
+                        ACTION_GOAL_STOP -> {
+                            if (goalId != null) {
+                                postJson("http://127.0.0.1:$port/goals/$goalId/stop", token, "{}")
+                            }
+                        }
+                        ACTION_PC_MODE_STOP -> {
+                            context.stopService(Intent(context, PcModeService::class.java))
+                            if (token.isNotEmpty()) {
+                                postJson("http://127.0.0.1:$port/pc-mode/stop", token, "{}")
+                            }
                         }
                     }
                 }

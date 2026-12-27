@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_alert_center.dart';
+import '../../core/i18n/app_localizations.dart';
 import '../../core/theme/cadence_theme.dart';
 import '../../core/theme/cadence_typography.dart';
 import '../../core/widgets/cadence_widgets.dart';
 import '../../engine/engine_controller.dart';
 import '../../engine/task_scheduler.dart';
+import 'todo_board_controller.dart';
 
 class TasksBackboneScreen extends ConsumerStatefulWidget {
   const TasksBackboneScreen({super.key});
@@ -16,23 +18,6 @@ class TasksBackboneScreen extends ConsumerStatefulWidget {
       _TasksBackboneScreenState();
 }
 
-enum _TodoStatus { todo, doing, done }
-
-class _TodoItem {
-  const _TodoItem({
-    required this.id,
-    required this.title,
-    required this.status,
-  });
-
-  final String id;
-  final String title;
-  final _TodoStatus status;
-
-  _TodoItem copyWith({_TodoStatus? status}) =>
-      _TodoItem(id: id, title: title, status: status ?? this.status);
-}
-
 class _TasksBackboneScreenState extends ConsumerState<TasksBackboneScreen> {
   final _taskTitleCtrl = TextEditingController();
   final _todoCtrl = TextEditingController();
@@ -40,8 +25,6 @@ class _TasksBackboneScreenState extends ConsumerState<TasksBackboneScreen> {
   final _cronCtrl = TextEditingController(text: '0 9 * * *');
   bool _wifiOnly = true;
   bool _chargingOnly = false;
-  int _todoSeq = 0;
-  final List<_TodoItem> _todos = [];
 
   @override
   void dispose() {
@@ -52,24 +35,22 @@ class _TasksBackboneScreenState extends ConsumerState<TasksBackboneScreen> {
     super.dispose();
   }
 
-  void _cycleTodoStatus(String id) {
-    setState(() {
-      final idx = _todos.indexWhere((t) => t.id == id);
-      if (idx < 0) return;
-      final current = _todos[idx];
-      final next = switch (current.status) {
-        _TodoStatus.todo => _TodoStatus.doing,
-        _TodoStatus.doing => _TodoStatus.done,
-        _TodoStatus.done => _TodoStatus.todo,
-      };
-      _todos[idx] = current.copyWith(status: next);
-    });
+  void _addTodo() {
+    final title = _todoCtrl.text.trim();
+    if (title.isEmpty) return;
+    ref.read(todoBoardControllerProvider.notifier).add(title);
+    _todoCtrl.clear();
   }
 
   @override
   Widget build(BuildContext context) {
     final c = context.cadence;
+    final l10n = AppLocalizations.of(context);
     final engineAsync = ref.watch(engineControllerProvider);
+    // An unreadable board degrades to an empty one rather than taking the
+    // whole Tasks screen down with it.
+    final board =
+        ref.watch(todoBoardControllerProvider).valueOrNull ?? const TodoBoard();
 
     return engineAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -245,9 +226,29 @@ class _TasksBackboneScreenState extends ConsumerState<TasksBackboneScreen> {
                 ),
               ),
             const SizedBox(height: 16),
-            Text(
-              'Plan TODO Board (${_todos.length})',
-              style: CadenceTypography.titleLg.copyWith(color: c.onSurface),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${l10n.t('tasksTodoBoard')} (${board.length})',
+                    style: CadenceTypography.titleLg.copyWith(
+                      color: c.onSurface,
+                    ),
+                  ),
+                ),
+                if (board.countOf(TodoStatus.done) > 0)
+                  TextButton(
+                    onPressed: () => ref
+                        .read(todoBoardControllerProvider.notifier)
+                        .clearCompleted(),
+                    child: Text(
+                      l10n.t('tasksClearDone'),
+                      style: CadenceTypography.bodySm.copyWith(
+                        color: c.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+              ],
             ),
             const SizedBox(height: 8),
             Row(
@@ -255,35 +256,22 @@ class _TasksBackboneScreenState extends ConsumerState<TasksBackboneScreen> {
                 Expanded(
                   child: TextField(
                     controller: _todoCtrl,
-                    decoration: const InputDecoration(
-                      hintText: 'Add plan item (tap chip to cycle status)…',
+                    decoration: InputDecoration(
+                      hintText: l10n.t('tasksAddItem'),
                     ),
+                    onSubmitted: (_) => _addTodo(),
                   ),
                 ),
                 const SizedBox(width: 8),
                 CadenceButton(
-                  label: 'Add',
+                  label: l10n.t('commonAdd'),
                   icon: Icons.check_box_outlined,
-                  onPressed: () {
-                    final title = _todoCtrl.text.trim();
-                    if (title.isEmpty) return;
-                    setState(() {
-                      _todoSeq++;
-                      _todos.add(
-                        _TodoItem(
-                          id: 'todo_$_todoSeq',
-                          title: title,
-                          status: _TodoStatus.todo,
-                        ),
-                      );
-                    });
-                    _todoCtrl.clear();
-                  },
+                  onPressed: _addTodo,
                 ),
               ],
             ),
             const SizedBox(height: 8),
-            for (final todo in _todos)
+            for (final todo in board.items)
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
                 child: Container(
@@ -304,27 +292,29 @@ class _TasksBackboneScreenState extends ConsumerState<TasksBackboneScreen> {
                         child: Text(
                           todo.title,
                           style: CadenceTypography.bodyMd.copyWith(
-                            color: todo.status == _TodoStatus.done
+                            color: todo.status == TodoStatus.done
                                 ? c.onSurfaceVariant
                                 : c.onSurface,
-                            decoration: todo.status == _TodoStatus.done
+                            decoration: todo.status == TodoStatus.done
                                 ? TextDecoration.lineThrough
                                 : null,
                           ),
                         ),
                       ),
                       GestureDetector(
-                        onTap: () => _cycleTodoStatus(todo.id),
+                        onTap: () => ref
+                            .read(todoBoardControllerProvider.notifier)
+                            .cycleStatus(todo.id),
                         child: CadenceStatusChip(
                           label: switch (todo.status) {
-                            _TodoStatus.todo => 'Todo',
-                            _TodoStatus.doing => 'Doing',
-                            _TodoStatus.done => 'Done',
+                            TodoStatus.todo => l10n.t('tasksStatusTodo'),
+                            TodoStatus.doing => l10n.t('tasksStatusDoing'),
+                            TodoStatus.done => l10n.t('tasksStatusDone'),
                           },
                           tone: switch (todo.status) {
-                            _TodoStatus.todo => CadenceChipTone.neutral,
-                            _TodoStatus.doing => CadenceChipTone.warning,
-                            _TodoStatus.done => CadenceChipTone.success,
+                            TodoStatus.todo => CadenceChipTone.neutral,
+                            TodoStatus.doing => CadenceChipTone.warning,
+                            TodoStatus.done => CadenceChipTone.success,
                           },
                         ),
                       ),
@@ -333,9 +323,9 @@ class _TasksBackboneScreenState extends ConsumerState<TasksBackboneScreen> {
                           minWidth: 44,
                           minHeight: 44,
                         ),
-                        onPressed: () => setState(
-                          () => _todos.removeWhere((t) => t.id == todo.id),
-                        ),
+                        onPressed: () => ref
+                            .read(todoBoardControllerProvider.notifier)
+                            .remove(todo.id),
                         icon: Icon(
                           Icons.delete_outline,
                           size: 18,

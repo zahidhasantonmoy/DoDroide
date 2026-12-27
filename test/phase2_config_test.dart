@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'support/temp_dir.dart';
 import 'package:dodroide/app.dart';
 import 'package:dodroide/core/security/secure_key_store.dart';
 import 'package:dodroide/engine/engine_controller.dart';
@@ -114,7 +115,7 @@ void main() {
       'keeps last-known-good config when JSON is corrupted externally',
       () async {
         final tempDir = await Directory.systemTemp.createTemp('dodroide_cfg_');
-        addTearDown(() async => tempDir.delete(recursive: true));
+        addTearDown(() async => deleteTempDir(tempDir));
 
         final backend = LocalFsStorageBackend(rootPath: tempDir.path);
         const repo = ConfigRepository();

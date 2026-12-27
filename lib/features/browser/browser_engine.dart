@@ -4,9 +4,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
+import '../../engine/permission_evaluator.dart';
+import '../config/config_models.dart';
+import '../config/config_repository.dart';
 import 'browser_controller.dart';
 import 'browser_models.dart';
 import 'browser_scripts.dart';
+import 'browser_risk.dart';
 
 @immutable
 class BrowserSnapshot {
@@ -231,6 +235,7 @@ class BrowserEngine implements BrowserAutomationDriver {
 
   @override
   Future<BrowserSnapshot> open(String rawUrl) async {
+    _assertAgentMayDrive('Navigating');
     final notifier = _ref.read(browserControllerProvider.notifier);
     final url = notifier.normalizeUrl(rawUrl);
     notifier.openUrl(url);
@@ -284,24 +289,227 @@ class BrowserEngine implements BrowserAutomationDriver {
     }
   }
 
+  /// Refuses an agent action while the user holds the browser.
+  ///
+  /// `isTakeOver` and `isPaused` were UI-only flags that no code read, so
+  /// "Take over" and "Pause" looked like controls while the agent kept
+  /// driving. Read-only tools (snapshot, extract) are deliberately still
+  /// allowed, so the agent can describe the page it is not permitted to touch.
+  void _assertAgentMayDrive(String action) {
+    final state = _ref.read(browserControllerProvider);
+    if (state.isTakeOver) {
+      throw StateError(
+        'The user has taken over the browser. $action is blocked until they '
+        'hand control back. Use browser_snapshot to read the page instead.',
+      );
+    }
+    if (state.isPaused) {
+      throw StateError(
+        'The browser session is paused. $action is blocked until the user '
+        'resumes it.',
+      );
+    }
+  }
+
+  /// Inspects and highlights a click target, then resolves it against
+  /// `permissions.json`.
+  ///
+  /// Risk maps onto the `browser_login` / `browser_payment` /
+  /// `browser_delete_account` keys that have always shipped in the config, so
+  /// those entries finally govern something. A `deny` refuses outright; an
+  /// `ask` goes to the same approval card that form submits use.
+  Future<({bool allowed, String reason})> _gateClick(
+    WebViewController ctrl, {
+    int? ref,
+    String? selector,
+    String? text,
+    required String targetDesc,
+  }) async {
+    ElementDescriptor element;
+    try {
+      final raw = await ctrl.runJavaScriptReturningResult(
+        BrowserScripts.inspectAndHighlightJs(
+          ref: ref,
+          selector: selector,
+          text: text,
+          badge: 'Agent · click',
+        ),
+      );
+      final decoded =
+          jsonDecode(_decodeJsString(raw)) as Map<String, dynamic>? ??
+          const <String, dynamic>{};
+      if (decoded['ok'] != true) {
+        // Element not found: let the click itself produce the real error.
+        return (allowed: true, reason: '');
+      }
+      element = ElementDescriptor.fromJson(
+        (decoded['element'] as Map?)?.cast<String, dynamic>() ?? const {},
+      );
+    } catch (_) {
+      // Never fail a click because inspection failed; the permission gate
+      // below is the safety net, not this round trip.
+      return (allowed: true, reason: '');
+    }
+
+    const classifier = BrowserRiskClassifier();
+    final risk = classifier.classify(element);
+    if (risk == BrowserRisk.safe) return (allowed: true, reason: '');
+
+    final summary = classifier.describe(element, risk);
+    _ref
+        .read(browserControllerProvider.notifier)
+        .setAgentActivity('${risk.label}: $summary');
+
+    final decision = _evaluateBrowserRisk(risk);
+    if (decision == ToolPermissionDecision.allow) {
+      return (allowed: true, reason: '');
+    }
+    if (decision == ToolPermissionDecision.deny) {
+      return (
+        allowed: false,
+        reason:
+            'Blocked by permissions.json (${risk.permissionKey}: deny). '
+            '$summary. Ask the user to change that rule to "ask" if this is '
+            'intended.',
+      );
+    }
+
+    final approved = await _ref
+        .read(browserControllerProvider.notifier)
+        .requestApproval(
+          kind: switch (risk) {
+            BrowserRisk.auth => BrowserActionKind.login,
+            _ => BrowserActionKind.submit,
+          },
+          url: _ref.read(browserControllerProvider).currentUrl,
+          summary: summary,
+        );
+    return approved
+        ? (allowed: true, reason: '')
+        : (
+            allowed: false,
+            reason: 'User denied: $summary (${risk.permissionKey}).',
+          );
+  }
+
+  /// Highlights a field before typing, and gates a submit that carries
+  /// credentials. Typing alone is never gated — only the submit is.
+  Future<({bool allowed, String reason})> _gateType(
+    WebViewController ctrl, {
+    int? ref,
+    String? selector,
+    required bool submit,
+  }) async {
+    ElementDescriptor element;
+    try {
+      final raw = await ctrl.runJavaScriptReturningResult(
+        BrowserScripts.inspectAndHighlightJs(
+          ref: ref,
+          selector: selector,
+          badge: submit ? 'Agent · fill + submit' : 'Agent · type',
+        ),
+      );
+      final decoded =
+          jsonDecode(_decodeJsString(raw)) as Map<String, dynamic>? ??
+          const <String, dynamic>{};
+      if (decoded['ok'] != true) return (allowed: true, reason: '');
+      element = ElementDescriptor.fromJson(
+        (decoded['element'] as Map?)?.cast<String, dynamic>() ?? const {},
+      );
+    } catch (_) {
+      return (allowed: true, reason: '');
+    }
+
+    if (!submit) return (allowed: true, reason: '');
+
+    const classifier = BrowserRiskClassifier();
+    // A submit into a form with a password field is a login whatever the
+    // button text says; otherwise fall back to the generic submit rule.
+    final risk = element.hasPasswordField
+        ? BrowserRisk.auth
+        : classifier.classify(element);
+    final key = risk == BrowserRisk.safe ? 'browser_submit' : risk.permissionKey;
+    final summary = risk == BrowserRisk.safe
+        ? 'Submit the form on this page'
+        : classifier.describe(element, risk);
+
+    final decision = _evaluateBrowserRiskKey(key);
+    if (decision == ToolPermissionDecision.allow) {
+      return (allowed: true, reason: '');
+    }
+    if (decision == ToolPermissionDecision.deny) {
+      return (
+        allowed: false,
+        reason: 'Blocked by permissions.json ($key: deny). $summary.',
+      );
+    }
+
+    final approved = await _ref
+        .read(browserControllerProvider.notifier)
+        .requestApproval(
+          kind: risk == BrowserRisk.auth
+              ? BrowserActionKind.login
+              : BrowserActionKind.submit,
+          url: _ref.read(browserControllerProvider).currentUrl,
+          summary: summary,
+        );
+    return approved
+        ? (allowed: true, reason: '')
+        : (allowed: false, reason: 'User denied: $summary ($key).');
+  }
+
+  ToolPermissionDecision _evaluateBrowserRisk(BrowserRisk risk) =>
+      _evaluateBrowserRiskKey(risk.permissionKey);
+
+  ToolPermissionDecision _evaluateBrowserRiskKey(String key) {
+    final bundle = _ref.read(configControllerProvider).valueOrNull;
+    final perms =
+        bundle?.lastGoodMaps[ConfigFileKind.permissions] ??
+        ConfigDefaults.permissionsConfig();
+    final evaluator = PermissionEvaluator.fromConfig(perms);
+    return evaluator.evaluate(key, const {});
+  }
+
   @override
   Future<BrowserSnapshot> click({
     int? ref,
     String? selector,
     String? text,
   }) async {
+    _assertAgentMayDrive('Clicking');
     final notifier = _ref.read(browserControllerProvider.notifier);
     final targetDesc =
         text ?? selector ?? (ref != null ? 'ref #$ref' : 'element');
-    notifier.recordAction(BrowserActionKind.click, targetDesc);
 
     final ctrl = _ensureController();
     if (ctrl == null) {
+      notifier.recordAction(BrowserActionKind.click, targetDesc);
       return BrowserSnapshot(
         url: _ref.read(browserControllerProvider).currentUrl,
         title: 'WebView unavailable',
       );
     }
+
+    // Look before acting: this both highlights the target in the live view and
+    // yields the descriptor that risk classification needs. `browser_click`
+    // defaults to allow, so without this a "Pay now" button needed no
+    // approval while permissions.json claimed payments were denied.
+    final gate = await _gateClick(
+      ctrl,
+      ref: ref,
+      selector: selector,
+      text: text,
+      targetDesc: targetDesc,
+    );
+    if (!gate.allowed) {
+      notifier.recordAction(
+        BrowserActionKind.click,
+        targetDesc,
+        status: 'denied',
+      );
+      throw StateError(gate.reason);
+    }
+    notifier.recordAction(BrowserActionKind.click, targetDesc);
 
     _loadCompleter = Completer<void>();
     final raw = await ctrl.runJavaScriptReturningResult(
@@ -334,6 +542,7 @@ class BrowserEngine implements BrowserAutomationDriver {
     required String text,
     bool submit = false,
   }) async {
+    _assertAgentMayDrive('Typing');
     final notifier = _ref.read(browserControllerProvider.notifier);
     final targetDesc = selector ?? (ref != null ? 'ref #$ref' : 'search box');
     notifier.recordAction(BrowserActionKind.type, targetDesc, value: text);
@@ -344,6 +553,24 @@ class BrowserEngine implements BrowserAutomationDriver {
         url: _ref.read(browserControllerProvider).currentUrl,
         title: 'WebView unavailable',
       );
+    }
+
+    // Highlight the field before filling it, so the live view shows where the
+    // text is going. A submit also needs the credential gate, which the
+    // descriptor from this same call feeds.
+    final gate = await _gateType(
+      ctrl,
+      ref: ref,
+      selector: selector,
+      submit: submit,
+    );
+    if (!gate.allowed) {
+      notifier.recordAction(
+        BrowserActionKind.type,
+        targetDesc,
+        status: 'denied',
+      );
+      throw StateError(gate.reason);
     }
 
     if (submit) _loadCompleter = Completer<void>();
@@ -371,11 +598,22 @@ class BrowserEngine implements BrowserAutomationDriver {
 
   @override
   Future<BrowserSnapshot> pressKey(String key) async {
+    _assertAgentMayDrive('Pressing a key');
     final notifier = _ref.read(browserControllerProvider.notifier);
-    notifier.recordAction(BrowserActionKind.click, 'key:$key');
 
     final ctrl = _ensureController();
     if (ctrl == null) return snapshot();
+
+    final gate = await _gatePressKey(ctrl, key);
+    if (!gate.allowed) {
+      notifier.recordAction(
+        BrowserActionKind.click,
+        'key:$key',
+        status: 'denied',
+      );
+      throw StateError(gate.reason);
+    }
+    notifier.recordAction(BrowserActionKind.click, 'key:$key');
     if (key.toLowerCase() == 'enter') {
       _loadCompleter = Completer<void>();
     }
@@ -393,6 +631,7 @@ class BrowserEngine implements BrowserAutomationDriver {
     String direction = 'down',
     int pixels = 600,
   }) async {
+    _assertAgentMayDrive('Scrolling');
     final ctrl = _ensureController();
     if (ctrl == null) return snapshot();
     await ctrl.runJavaScriptReturningResult(
@@ -435,6 +674,77 @@ class BrowserEngine implements BrowserAutomationDriver {
     } catch (_) {
       return jsonStr;
     }
+  }
+  /// Classifies what pressing [key] would commit, and gates it like a click.
+  ///
+  /// Enter submits the focused form, so `browser_press_key` could carry out a
+  /// payment or a login that `browser_click` would have stopped. Only keys
+  /// that submit are gated; ordinary typing keys pass straight through.
+  Future<({bool allowed, String reason})> _gatePressKey(
+    WebViewController ctrl,
+    String key,
+  ) async {
+    final k = key.toLowerCase();
+    if (k != 'enter' && k != 'return' && k != 'numpadenter') {
+      return (allowed: true, reason: '');
+    }
+
+    ElementDescriptor element;
+    bool inForm;
+    try {
+      final raw = await ctrl.runJavaScriptReturningResult(
+        BrowserFocusScripts.inspectFocusedJs(),
+      );
+      final decoded =
+          jsonDecode(_decodeJsString(raw)) as Map<String, dynamic>? ??
+          const <String, dynamic>{};
+      if (decoded['ok'] != true) return (allowed: true, reason: '');
+      inForm = decoded['inForm'] == true;
+      element = ElementDescriptor.fromJson(
+        (decoded['element'] as Map?)?.cast<String, dynamic>() ?? const {},
+      );
+    } catch (_) {
+      // Unreadable page: fall through rather than block ordinary browsing.
+      return (allowed: true, reason: '');
+    }
+
+    // Enter outside a form does not submit anything.
+    if (!inForm) return (allowed: true, reason: '');
+
+    const classifier = BrowserRiskClassifier();
+    final risk = element.hasPasswordField
+        ? BrowserRisk.auth
+        : classifier.classify(element);
+    final permKey = risk == BrowserRisk.safe
+        ? 'browser_submit'
+        : risk.permissionKey;
+    final summary = risk == BrowserRisk.safe
+        ? 'Submit the focused form with Enter'
+        : '${classifier.describe(element, risk)} (via Enter)';
+
+    final decision = _evaluateBrowserRiskKey(permKey);
+    if (decision == ToolPermissionDecision.allow) {
+      return (allowed: true, reason: '');
+    }
+    if (decision == ToolPermissionDecision.deny) {
+      return (
+        allowed: false,
+        reason: 'Blocked by permissions.json ($permKey: deny). $summary.',
+      );
+    }
+
+    final approved = await _ref
+        .read(browserControllerProvider.notifier)
+        .requestApproval(
+          kind: risk == BrowserRisk.auth
+              ? BrowserActionKind.login
+              : BrowserActionKind.submit,
+          url: _ref.read(browserControllerProvider).currentUrl,
+          summary: summary,
+        );
+    return approved
+        ? (allowed: true, reason: '')
+        : (allowed: false, reason: 'User denied: $summary ($permKey).');
   }
 }
 

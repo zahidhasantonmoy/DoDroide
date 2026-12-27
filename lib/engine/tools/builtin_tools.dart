@@ -62,8 +62,16 @@ class BuiltinTools {
     };
   }
 
+  /// Resolves a model-supplied relative path against the project root.
+  ///
+  /// This is the one chokepoint every path-taking tool goes through, so the
+  /// `guard.blockedPaths` check lives here: read, write, edit and list all
+  /// inherit it, and a new path tool cannot forget it. The guard runs on the
+  /// project-relative path the model asked for, not the storage-scoped one,
+  /// so patterns stay independent of where the project is mounted.
   static String _scoped(ToolContext ctx, String rel) {
     final clean = PathSandbox.normalizeRelative(rel);
+    ctx.guard.assertPathAllowed(clean);
     if (ctx.projectRelativeRoot.isEmpty) return clean;
     return clean.isEmpty
         ? ctx.projectRelativeRoot
@@ -443,6 +451,9 @@ class BuiltinTools {
         continue;
       }
       final childRel = relDir.isEmpty ? entry.name : '$relDir/${entry.name}';
+      // Guarded paths are skipped rather than fatal: one `.env` in the tree
+      // must not abort an otherwise good search.
+      if (ctx.guard.isPathBlocked(childRel)) continue;
       if (entry.isDirectory) {
         await searchRecursive(
           ctx,

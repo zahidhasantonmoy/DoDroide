@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'support/temp_dir.dart';
 import 'package:dodroide/app.dart';
 import 'package:dodroide/engine/engine_auth.dart';
 import 'package:dodroide/engine/engine_controller.dart';
@@ -131,7 +132,7 @@ void main() {
       final tempDir = await Directory.systemTemp.createTemp(
         'dodroide_journal_',
       );
-      addTearDown(() async => tempDir.delete(recursive: true));
+      addTearDown(() async => deleteTempDir(tempDir));
 
       final backend = LocalFsStorageBackend(rootPath: tempDir.path);
       final journal = SessionJournal(backend);

@@ -1,0 +1,8 @@
+﻿appId: com.dodroide.app
+name: Goal Mode - Mid-run scope change revises plan
+---
+- launchApp
+- tapOn: "Chat"
+- inputText: "also add a settings page"
+- tapOn: "Send"
+

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'support/temp_dir.dart';
 import 'package:dodroide/engine/agent_loop.dart';
 import 'package:dodroide/engine/llm_router.dart';
 import 'package:dodroide/engine/permission_evaluator.dart';
@@ -19,7 +20,7 @@ void main() {
       'Plan mode blocks write_file and run_command with Plan mode: read-only',
       () async {
         final tempDir = await Directory.systemTemp.createTemp('dd_plan_gate_');
-        addTearDown(() async => tempDir.delete(recursive: true));
+        addTearDown(() async => deleteTempDir(tempDir));
         final backend = LocalFsStorageBackend(rootPath: tempDir.path);
         final tools = AgentTools(
           backend: backend,

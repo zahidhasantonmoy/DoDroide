@@ -7,15 +7,23 @@ import '../../features/chat/chat_screen.dart';
 import '../../features/config/config_editor_screen.dart';
 import '../../features/extensions/extensions_screen.dart';
 import '../../features/github/github_screen.dart';
+import '../../features/goal/autopilot_limits_screen.dart';
+import '../../features/goal/goal_activity_screen.dart';
+import '../../features/goal/goal_approvals_screen.dart';
+import '../../features/goal/goal_log_viewer_screen.dart';
+import '../../features/goal/goal_summary_screen.dart';
 import '../../features/ide/command_palette.dart';
 import '../../features/ide/diff_review_screen.dart';
 import '../../features/ide/ide_workspace_screen.dart';
 import '../../features/more/more_screen.dart';
+import '../../features/pc_mode/pc_mode_controller.dart';
+import '../../features/pc_mode/pc_mode_screen.dart';
 import '../../features/plan/plan_screen.dart';
 import '../../features/projects/projects_home_screen.dart';
 import '../../features/settings/general_settings_screen.dart';
 import '../../features/settings/models_keys_screen.dart';
 import '../../features/settings/permissions_settings_screen.dart';
+import '../../features/settings/usage_screen.dart';
 import '../../features/settings/settings_screen.dart';
 import '../../features/setup/app_lock_screen.dart';
 import '../../features/setup/health_check_screen.dart';
@@ -109,12 +117,48 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => const ExtensionsScreen(),
           ),
           GoRoute(
+            path: '/settings/usage',
+            builder: (context, state) => const UsageScreen(),
+          ),
+          GoRoute(
             path: '/settings/health',
             builder: (context, state) => const HealthCheckScreen(),
           ),
           GoRoute(
             path: '/settings/general',
             builder: (context, state) => const GeneralSettingsScreen(),
+          ),
+          GoRoute(
+            path: '/settings/autopilot',
+            builder: (context, state) => const AutopilotLimitsScreen(),
+          ),
+          GoRoute(
+            path: '/settings/pc-mode',
+            builder: (context, state) => const PcModeScreen(),
+          ),
+          GoRoute(
+            path: '/goals/:id/activity',
+            builder: (context, state) => GoalActivityScreen(
+              goalId: state.pathParameters['id'] ?? '',
+            ),
+          ),
+          GoRoute(
+            path: '/goals/:id/approvals',
+            builder: (context, state) => GoalApprovalsScreen(
+              goalId: state.pathParameters['id'] ?? '',
+            ),
+          ),
+          GoRoute(
+            path: '/goals/:id/summary',
+            builder: (context, state) => GoalSummaryScreen(
+              goalId: state.pathParameters['id'] ?? '',
+            ),
+          ),
+          GoRoute(
+            path: '/goals/:id/logs',
+            builder: (context, state) => GoalLogViewerScreen(
+              goalId: state.pathParameters['id'] ?? '',
+            ),
           ),
           GoRoute(
             path: '/more',
@@ -313,6 +357,7 @@ class _TopBar extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final isLowRam = ref.watch(deviceProfileProvider.select((p) => p.isLowRam));
     final themeMode = ref.watch(themeModeProvider);
+    final pcModeState = ref.watch(pcModeControllerProvider);
     final engineAsync = ref.watch(engineControllerProvider);
     final engineState = engineAsync.valueOrNull;
     final (chipLabel, chipTone, chipTarget) = switch (engineState?.health) {
@@ -392,6 +437,19 @@ class _TopBar extends ConsumerWidget {
             icon: Icon(Icons.search, size: 20, color: c.onSurfaceVariant),
           ),
           // Engine health is the one piece of state every screen depends on,
+          if (pcModeState.isRunning) ...[
+            GestureDetector(
+              onTap: () => context.go('/settings/pc-mode'),
+              child: CadenceStatusChip(
+                label: pcModeState.connectedCount > 0
+                    ? 'PC · ${pcModeState.connectedCount}'
+                    : 'PC',
+                showDot: true,
+                tone: CadenceChipTone.primary,
+              ),
+            ),
+            const SizedBox(width: 4),
+          ],
           // so it gets an explicit button node: without it the chip is a bare
           // decoration that no screen reader announces and no UI test can read.
           Semantics(
@@ -422,11 +480,36 @@ class _TopBar extends ConsumerWidget {
                     .state = themeMode == ThemeMode.dark
                     ? ThemeMode.light
                     : ThemeMode.dark;
+              } else if (value == 'pc_mode_toggle') {
+                ref
+                    .read(pcModeControllerProvider.notifier)
+                    .toggleServer(!pcModeState.isRunning);
               } else {
                 context.go(value);
               }
             },
             itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'pc_mode_toggle',
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.laptop_chromebook,
+                      size: 18,
+                      color: pcModeState.isRunning
+                          ? c.success
+                          : c.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      pcModeState.isRunning
+                          ? 'Stop PC Mode'
+                          : 'Start PC Mode',
+                    ),
+                  ],
+                ),
+              ),
+              const PopupMenuDivider(),
               PopupMenuItem(
                 value: '/more',
                 child: Row(

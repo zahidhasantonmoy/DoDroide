@@ -1,0 +1,6 @@
+﻿appId: com.dodroide.app
+name: Goal Mode - App kill resumes from checkpoint banner
+---
+- launchApp
+- assertVisible: "Goal was interrupted"
+

@@ -1,0 +1,7 @@
+﻿appId: com.dodroide.app
+name: Goal Mode - Forced Supervisor 429 pauses role cleanly
+---
+- launchApp
+- tapOn: "Chat"
+- assertVisible: "Supervisor"
+

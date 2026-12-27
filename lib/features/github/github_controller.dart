@@ -4,6 +4,7 @@ import '../../core/errors/error_alert_center.dart';
 import '../../core/security/secure_key_store.dart';
 import '../../engine/key_pool_store.dart';
 import '../../engine/llm_router.dart';
+import '../config/config_repository.dart';
 import '../ide/ide_controller.dart';
 import '../projects/projects_controller.dart';
 import '../storage/project_storage_resolver.dart';
@@ -60,6 +61,14 @@ class GitHubController extends Notifier<GitHubState> {
       }
       if (token != null && token.trim().isNotEmpty) {
         await connectWithToken(token.trim(), save: false);
+      }
+      // sync.autoPullOnOpen: hydration is the "project opened" moment for
+      // GitHub state. Off by default — pulling rewrites working files, so it
+      // waits to be asked. `pull()` no-ops without a token and a linked repo.
+      if (!_disposed &&
+          link != null &&
+          ref.read(syncPrefsProvider).autoPullOnOpen) {
+        await pull();
       }
     } catch (_) {}
   }

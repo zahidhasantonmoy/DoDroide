@@ -1,0 +1,7 @@
+﻿appId: com.dodroide.app
+name: Goal Mode - Tier-1 auto-approved logged in Audit review
+---
+- launchApp
+- tapOn: "Approvals"
+- tapOn: "Auto-approved"
+

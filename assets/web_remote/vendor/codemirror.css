@@ -1,0 +1,36 @@
+.cm-editor-offline {
+  width: 100%;
+  min-height: 360px;
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  background: #090C10;
+  border: 1px solid #262C36;
+  border-radius: 8px;
+  overflow: hidden;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.cm-gutter {
+  background: #0D1117;
+  color: #6E7681;
+  text-align: right;
+  padding: 10px 8px;
+  user-select: none;
+  border-right: 1px solid #262C36;
+  white-space: pre;
+}
+.cm-textarea {
+  background: #090C10;
+  color: #E6EDF3;
+  border: none;
+  outline: none;
+  padding: 10px;
+  resize: vertical;
+  width: 100%;
+  min-height: 360px;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  tab-size: 2;
+}

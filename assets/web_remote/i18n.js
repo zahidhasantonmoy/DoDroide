@@ -1,0 +1,36 @@
+(function () {
+  window.DODROIDE_I18N = {
+    en: {
+      viewOnly: 'View-only',
+      away: 'While you were away',
+      newGoal: 'New goal',
+      send: 'Send',
+      stop: 'Stop',
+      save: 'Save',
+      previewDiff: 'Preview diff',
+      askAgent: 'Ask agent about this file',
+      approve: 'Approve',
+      deny: 'Deny',
+      approveSimilar: 'Approve all similar',
+      hardStop: 'Hard stop (Tier 2)',
+      exportZip: 'Export .zip',
+      takeOver: 'Take over',
+    },
+    bn: {
+      viewOnly: 'শুধু দেখুন',
+      away: 'আপনি না থাকাকালীন',
+      newGoal: 'নতুন গোল',
+      send: 'পাঠান',
+      stop: 'থামান',
+      save: 'সেভ',
+      previewDiff: 'ডিফ দেখুন',
+      askAgent: 'এই ফাইল সম্পর্কে জিজ্ঞাসা করুন',
+      approve: 'অনুমোদন',
+      deny: 'বাতিল',
+      approveSimilar: 'অনুরূপ সব অনুমোদন',
+      hardStop: 'হার্ড স্টপ (টিয়ার ২)',
+      exportZip: 'জিপ এক্সপোর্ট',
+      takeOver: 'নিয়ন্ত্রণ নিন',
+    },
+  };
+})();

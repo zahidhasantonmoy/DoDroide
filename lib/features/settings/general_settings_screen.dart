@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/performance/low_ram_profile.dart';
+import '../../core/i18n/app_localizations.dart';
 import '../../core/theme/cadence_theme.dart';
 import '../../core/theme/cadence_typography.dart';
 import '../../core/widgets/cadence_widgets.dart';
@@ -16,6 +17,8 @@ class GeneralSettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.cadence;
     final themeMode = ref.watch(themeModeProvider);
+    final locale = ref.watch(localeProvider);
+    final l10n = AppLocalizations.of(context);
     final profile = ref.watch(deviceProfileProvider);
     final lockState = ref.watch(appLockControllerProvider);
 
@@ -81,6 +84,52 @@ class GeneralSettingsScreen extends ConsumerWidget {
                           ref.read(themeModeProvider.notifier).state = mode,
                     ),
                 ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // Language. The delegate used to hardcode English and ignore the
+        // requested locale, so this control had nothing to drive until now.
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: c.surfaceContainer,
+            borderRadius: BorderRadius.circular(CadenceSpacing.radiusMd),
+            border: Border.all(color: c.outlineVariant),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l10n.t('settingsLanguage'),
+                style: CadenceTypography.titleMd.copyWith(color: c.onSurface),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final (code, label) in [
+                    ('en', l10n.t('settingsLanguageEnglish')),
+                    ('bn', l10n.t('settingsLanguageBengali')),
+                  ])
+                    ChoiceChip(
+                      label: Text(label),
+                      selected: locale.languageCode == code,
+                      onSelected: (_) => ref
+                          .read(localeProvider.notifier)
+                          .state = Locale(code),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Also set by app.language in config.json.',
+                style: CadenceTypography.bodySm.copyWith(
+                  color: c.onSurfaceVariant,
+                ),
               ),
             ],
           ),

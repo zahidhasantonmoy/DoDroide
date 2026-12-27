@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/i18n/app_localizations.dart';
+import 'features/config/config_repository.dart';
 import 'core/logging/crash_reporter.dart';
 import 'core/performance/low_ram_profile.dart';
 import 'core/router/app_router.dart';
@@ -62,6 +63,7 @@ class _DoDroideAppState extends ConsumerState<DoDroideApp>
     final router = ref.watch(routerProvider);
     final themeMode = ref.watch(themeModeProvider);
     final locale = ref.watch(localeProvider);
+    final fontScale = ref.watch(fontScaleProvider);
 
     return MaterialApp.router(
       title: 'DoDroide',
@@ -78,6 +80,13 @@ class _DoDroideAppState extends ConsumerState<DoDroideApp>
         GlobalCupertinoLocalizations.delegate,
       ],
       routerConfig: router,
+      // app.fontScale, previously ignored. Composed with the device's own
+      // accessibility scale rather than replacing it.
+      builder: (context, child) => MediaQuery.withClampedTextScaling(
+        minScaleFactor: fontScale,
+        maxScaleFactor: fontScale * 1.3,
+        child: child ?? const SizedBox.shrink(),
+      ),
     );
   }
 }

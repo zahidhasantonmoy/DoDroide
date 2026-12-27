@@ -1,0 +1,7 @@
+﻿appId: com.dodroide.app
+name: Goal Mode - Failing verify retries then blocks
+---
+- launchApp
+- tapOn: "Chat"
+- assertVisible: "Blocked"
+

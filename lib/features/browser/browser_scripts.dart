@@ -332,4 +332,212 @@ class BrowserScripts {
 })();
 ''';
   }
+
+  /// Finds an element, scrolls it into view, draws a labelled highlight over
+  /// it, and reports what it is — without activating it.
+  ///
+  /// Two jobs in one round trip: the descriptor feeds risk classification
+  /// before anything is clicked, and the highlight is what makes the agent's
+  /// work visible live in the WebView.
+  static String inspectAndHighlightJs({
+    int? ref,
+    String? selector,
+    String? text,
+    String badge = 'Agent',
+    int holdMs = 1200,
+  }) {
+    final payload = jsonEncode({
+      'ref': ref,
+      'selector': selector,
+      'text': text,
+      'badge': badge,
+      'holdMs': holdMs,
+    });
+    return '''
+(function() {
+  const args = $payload;
+  let el = null;
+  if (args.ref) {
+    el = document.querySelector('[data-dd-ref="' + String(args.ref) + '"]');
+  }
+  if (!el && args.selector) {
+    try { el = document.querySelector(args.selector); } catch (_) {}
+  }
+  if (!el && args.text) {
+    const target = String(args.text).toLowerCase();
+    const candidates = Array.from(document.querySelectorAll('a, button, [role="button"], [role="link"], input, h3'));
+    el = candidates.find(c => ((c.innerText || c.value || c.getAttribute('aria-label') || '').toLowerCase().includes(target)));
+    if (el && el.tagName.toLowerCase() === 'h3' && el.closest('a')) {
+      el = el.closest('a');
+    }
+  }
+  if (!el) return JSON.stringify({ ok: false, error: 'Element not found' });
+  try { el.scrollIntoView({ behavior: 'instant', block: 'center' }); } catch (_) {}
+
+  const form = el.closest ? el.closest('form') : null;
+  const descriptor = {
+    label: String(el.getAttribute('aria-label') || el.innerText || el.value || '').replace(/\\s+/g, ' ').trim().slice(0, 120),
+    tag: String(el.tagName || '').toLowerCase(),
+    type: String(el.getAttribute('type') || '').toLowerCase(),
+    name: String(el.getAttribute('name') || ''),
+    id: String(el.id || ''),
+    href: String((el.tagName && el.tagName.toLowerCase() === 'a') ? (el.href || '') : ''),
+    formAction: String(form ? (form.getAttribute('action') || '') : ''),
+    inForm: !!form,
+    hasPasswordField: !!(form && form.querySelector('input[type="password"]'))
+  };
+
+  // Highlight overlay. Positioned in page coordinates and removed on a timer,
+  // so it cannot survive into a screenshot of the next action.
+  try {
+    const old = document.getElementById('__dodroide_hl__');
+    if (old) old.remove();
+    const r = el.getBoundingClientRect();
+    const box = document.createElement('div');
+    box.id = '__dodroide_hl__';
+    box.setAttribute('data-dodroide-overlay', '1');
+    box.style.cssText = [
+      'position:fixed',
+      'left:' + Math.max(0, r.left - 3) + 'px',
+      'top:' + Math.max(0, r.top - 3) + 'px',
+      'width:' + Math.max(8, r.width + 6) + 'px',
+      'height:' + Math.max(8, r.height + 6) + 'px',
+      'border:2px solid #7C5CFF',
+      'border-radius:6px',
+      'box-shadow:0 0 0 9999px rgba(12,10,24,0.28), 0 0 14px rgba(124,92,255,0.9)',
+      'pointer-events:none',
+      'z-index:2147483647',
+      'transition:opacity 220ms ease'
+    ].join(';');
+    const tag = document.createElement('div');
+    tag.textContent = String(args.badge || 'Agent');
+    tag.style.cssText = [
+      'position:absolute',
+      'left:0',
+      'top:-22px',
+      'padding:1px 7px',
+      'font:600 11px/16px -apple-system,Roboto,sans-serif',
+      'color:#fff',
+      'background:#7C5CFF',
+      'border-radius:4px',
+      'white-space:nowrap'
+    ].join(';');
+    box.appendChild(tag);
+    document.documentElement.appendChild(box);
+    const hold = Number(args.holdMs) || 1200;
+    setTimeout(function() {
+      const n = document.getElementById('__dodroide_hl__');
+      if (n) { n.style.opacity = '0'; setTimeout(function() { if (n) n.remove(); }, 240); }
+    }, hold);
+  } catch (_) {}
+
+  return JSON.stringify({ ok: true, element: descriptor });
+})();
+''';
+  }
+
+  /// Removes any highlight the agent left behind, e.g. when it stops.
+  static String clearHighlightJs() => '''
+(function() {
+  const n = document.getElementById('__dodroide_hl__');
+  if (n) n.remove();
+  return JSON.stringify({ ok: true });
+})();
+''';
+}
+
+extension BrowserFocusScripts on BrowserScripts {
+  /// Describes what pressing Enter would actually submit.
+  ///
+  /// Enter on a focused field submits its form, which is the same consequential
+  /// act as clicking the form's submit button — so it needs the same risk
+  /// classification. The descriptor mirrors [BrowserScripts.inspectAndHighlightJs]
+  /// so one [ElementDescriptor] parser serves both, but it describes the
+  /// *submit target* (the form's button where there is one), not the field the
+  /// caret happens to sit in.
+  static String inspectFocusedJs() => '''
+(function() {
+  const active = document.activeElement;
+  if (!active || active === document.body) {
+    return JSON.stringify({ ok: false, error: 'Nothing focused' });
+  }
+  const form = active.closest ? active.closest('form') : null;
+  // Prefer the form's own submit control: its label is what tells a payment
+  // apart from a search, and that is what the user would have clicked.
+  let el = active;
+  if (form) {
+    const submit = form.querySelector(
+      'button[type="submit"], input[type="submit"], button:not([type])'
+    );
+    if (submit) el = submit;
+  }
+  const descriptor = {
+    label: String(el.getAttribute('aria-label') || el.innerText || el.value || '').replace(/\\s+/g, ' ').trim().slice(0, 120),
+    tag: String(el.tagName || '').toLowerCase(),
+    type: String(el.getAttribute('type') || '').toLowerCase(),
+    name: String(el.getAttribute('name') || ''),
+    id: String(el.id || ''),
+    href: '',
+    formAction: String(form ? (form.getAttribute('action') || '') : ''),
+    inForm: !!form,
+    hasPasswordField: !!(form && form.querySelector('input[type="password"]'))
+  };
+  return JSON.stringify({ ok: true, element: descriptor, inForm: !!form });
+})();
+''';
+}
+
+/// JS helpers for PC Mode Browser Agent live view masking & remote Take over (§7).
+class PcModeBrowserScripts {
+  const PcModeBrowserScripts._();
+
+  /// Masks password fields directly inside the phone WebView before screenshots
+  /// are encoded and streamed to any browser viewer.
+  static String maskPasswordFieldsJs() => '''
+(function() {
+  const pw = Array.from(document.querySelectorAll('input[type="password"]'));
+  for (const el of pw) {
+    el.setAttribute('data-dd-masked', '1');
+    el.style.webkitTextSecurity = 'disc';
+    el.style.color = 'transparent';
+    el.style.textShadow = '0 0 8px rgba(0,0,0,0.8)';
+    el.style.backgroundColor = '#111827';
+  }
+  return JSON.stringify({ ok: true, hasPasswordField: pw.length > 0, count: pw.length });
+})();
+''';
+
+  /// Clicks normalized coordinates `[0..1, 0..1]` during remote Take over.
+  static String clickAtPointJs(double normX, double normY) => '''
+(function() {
+  const x = Math.round(window.innerWidth * ${normX.clamp(0.0, 1.0)});
+  const y = Math.round(window.innerHeight * ${normY.clamp(0.0, 1.0)});
+  const el = document.elementFromPoint(x, y);
+  if (!el) return JSON.stringify({ ok: false, error: 'No element at point' });
+  try { el.focus(); } catch (_) {}
+  try { el.click(); } catch (_) {}
+  return JSON.stringify({ ok: true, tag: String(el.tagName || '').toLowerCase(), x, y });
+})();
+''';
+
+  /// Types text into the currently focused element during remote Take over.
+  static String typeAtPointJs(String text, {bool submit = false}) {
+    final payload = jsonEncode({'text': text, 'submit': submit});
+    return '''
+(function() {
+  const args = $payload;
+  const el = document.activeElement;
+  if (!el || el === document.body) {
+    return JSON.stringify({ ok: false, error: 'No focused element' });
+  }
+  el.value = args.text;
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+  if (args.submit && el.form) {
+    try { el.form.requestSubmit(); } catch (_) { try { el.form.submit(); } catch (_) {} }
+  }
+  return JSON.stringify({ ok: true });
+})();
+''';
+  }
 }

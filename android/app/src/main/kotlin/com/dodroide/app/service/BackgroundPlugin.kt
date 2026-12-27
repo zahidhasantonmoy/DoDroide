@@ -39,6 +39,57 @@ class BackgroundPlugin(private val activity: Activity) : MethodChannel.MethodCal
                 activity.stopService(Intent(activity, EngineForegroundService::class.java))
                 result.success(true)
             }
+            "startGoalService" -> {
+                val goalId = call.argument<String>("goalId") ?: ""
+                val title = call.argument<String>("title") ?: "Autopilot running"
+                val body = call.argument<String>("body") ?: ""
+                val activeWork = call.argument<Boolean>("activeWork") ?: false
+                val port = call.argument<Int>("port") ?: EngineForegroundService.activePort
+                val token = call.argument<String>("token") ?: EngineForegroundService.activeToken
+                val intent = Intent(activity, GoalService::class.java).apply {
+                    putExtra(GoalService.EXTRA_GOAL_ID, goalId)
+                    putExtra(GoalService.EXTRA_TITLE, title)
+                    putExtra(GoalService.EXTRA_BODY, body)
+                    putExtra(GoalService.EXTRA_ACTIVE_WORK, activeWork)
+                    putExtra(GoalService.EXTRA_PORT, port)
+                    putExtra(GoalService.EXTRA_TOKEN, token)
+                }
+                ContextCompat.startForegroundService(activity, intent)
+                result.success(true)
+            }
+            "stopGoalService" -> {
+                activity.stopService(Intent(activity, GoalService::class.java))
+                result.success(true)
+            }
+            "getWifiInfo" -> {
+                result.success(PcModeService.inspectWifi(activity))
+            }
+            "startPcModeService" -> {
+                val url = call.argument<String>("url") ?: ""
+                val ip = call.argument<String>("ip") ?: ""
+                val port = call.argument<Int>("port") ?: 8718
+                val ssid = call.argument<String>("ssid") ?: ""
+                val stopOnWifiChange = call.argument<Boolean>("stopOnWifiChange") ?: true
+                val intent = Intent(activity, PcModeService::class.java).apply {
+                    putExtra(PcModeService.EXTRA_URL, url)
+                    putExtra(PcModeService.EXTRA_IP, ip)
+                    putExtra(PcModeService.EXTRA_PORT, port)
+                    putExtra(PcModeService.EXTRA_SSID, ssid)
+                    putExtra(PcModeService.EXTRA_STOP_ON_WIFI_CHANGE, stopOnWifiChange)
+                }
+                ContextCompat.startForegroundService(activity, intent)
+                result.success(true)
+            }
+            "stopPcModeService" -> {
+                activity.stopService(Intent(activity, PcModeService::class.java))
+                result.success(true)
+            }
+            "zipGoalLogs" -> {
+                val sourcePath = call.argument<String>("sourceDir") ?: return result.error("ARG", "Missing sourceDir", null)
+                val destPath = call.argument<String>("destZip") ?: return result.error("ARG", "Missing destZip", null)
+                val ok = GoalService.zipDirectory(java.io.File(sourcePath), java.io.File(destPath))
+                result.success(ok)
+            }
             "showApprovalNotification" -> {
                 val id = call.argument<String>("approvalId") ?: "unknown"
                 val title = call.argument<String>("title") ?: "Approval required"

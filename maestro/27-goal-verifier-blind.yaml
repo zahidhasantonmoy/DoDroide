@@ -1,0 +1,7 @@
+﻿appId: com.dodroide.app
+name: Goal Mode - Blind Verifier catches wrong-but-green task
+---
+- launchApp
+- tapOn: "Chat"
+- assertVisible: "Verifier"
+

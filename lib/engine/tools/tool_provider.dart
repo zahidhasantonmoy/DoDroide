@@ -1,4 +1,5 @@
 import 'package:http/http.dart' as http;
+import '../../core/security/secret_guard.dart';
 import '../../features/browser/browser_engine.dart';
 import '../../features/storage/storage_backend.dart';
 import '../key_pool_store.dart';
@@ -6,6 +7,10 @@ import 'snapshot_manager.dart';
 
 typedef CommandExecutorHook = Future<String> Function(String command);
 typedef BrowserOpenHook = Future<void> Function(String url);
+
+/// Reports what the agent is doing in the browser, for the live view.
+/// A null message means the agent has finished and the banner should clear.
+typedef BrowserActivityHook = void Function(String? activity);
 
 /// Capability class of a tool, used to derive the per-mode surface.
 ///
@@ -26,8 +31,11 @@ class ToolContext {
     this.browserOpenHook,
     this.browserDriver,
     this.searchEndpoints = const [],
+    this.browserActivityHook,
+    SecretGuard? guard,
     http.Client? httpClient,
-  }) : httpClient = httpClient ?? http.Client();
+  }) : guard = guard ?? SecretGuard.fromConfig(null),
+       httpClient = httpClient ?? http.Client();
 
   final StorageBackend backend;
   final String projectRelativeRoot;
@@ -35,7 +43,15 @@ class ToolContext {
   final CommandExecutorHook? commandHook;
   final BrowserOpenHook? browserOpenHook;
   final BrowserAutomationDriver? browserDriver;
+
+  /// Optional live-activity reporter for browser tools.
+  final BrowserActivityHook? browserActivityHook;
   final List<SearchEndpoint> searchEndpoints;
+
+  /// Enforces `guard.blockedPaths` for every path-taking tool. Defaults to the
+  /// shipped guard config, so a context built without one is still protected.
+  final SecretGuard guard;
+
   final http.Client httpClient;
 }
 

@@ -44,8 +44,20 @@ class ToolRegistry {
     _schemaCache.clear();
   }
 
-  /// Registers [provider], replacing any existing tool with the same name.
-  void register(ToolProvider provider) {
+  /// Names that may never be replaced or removed once registered.
+  ///
+  /// The built-ins are protected: they carry the path sandbox, the SecretGuard
+  /// chokepoint and the permission rules that the config is written against.
+  /// Nothing mounted later may take one of their names, and unmounting a
+  /// later tool must not be able to delete one.
+  final Set<String> _protected = <String>{};
+
+  /// Registers [provider].
+  ///
+  /// Pass [protected] for tools that must survive anything mounted later.
+  /// A registration that collides with a protected name is refused, and a
+  /// collision with an unprotected name is logged rather than silent.
+  void register(ToolProvider provider, {bool protected = false}) {
     if (_disposed) {
       _log('registry: ignored register "${provider.name}" after dispose');
       return;
@@ -57,21 +69,32 @@ class ToolRegistry {
       );
       return;
     }
+    if (_protected.contains(provider.name)) {
+      _log(
+        'registry: refused "${provider.name}" — a built-in owns that name',
+      );
+      return;
+    }
     if (_providers.containsKey(provider.name)) {
       _log('registry: replacing existing tool "${provider.name}"');
     }
     _providers[provider.name] = provider;
+    if (protected) _protected.add(provider.name);
     _invalidate();
   }
 
-  void registerAll(Iterable<ToolProvider> providers) {
+  void registerAll(Iterable<ToolProvider> providers, {bool protected = false}) {
     for (final provider in providers) {
-      register(provider);
+      register(provider, protected: protected);
     }
   }
 
   /// Removes one tool and runs its cleanup. Returns false when absent.
   Future<bool> unregister(String name) async {
+    if (_protected.contains(name)) {
+      _log('registry: refused to unregister built-in "$name"');
+      return false;
+    }
     final removed = _providers.remove(name);
     if (removed == null) return false;
     _invalidate();
@@ -137,13 +160,15 @@ class ToolRegistry {
   }) {
     if (allowedTools != null && !allowedTools.contains(toolName)) return false;
     final provider = _providers[toolName];
-    if (provider == null) return mode == AgentMode.fast;
+    if (provider == null) {
+      return mode == AgentMode.fast || mode == AgentMode.goal;
+    }
     return _isVisible(mode, provider);
   }
 
   bool _isVisible(AgentMode mode, ToolProvider provider) {
     return switch (mode) {
-      AgentMode.fast => true,
+      AgentMode.fast || AgentMode.goal => true,
       AgentMode.planning => provider.surface == ToolSurface.readOnly,
       AgentMode.ask => provider.availableInAskMode,
     };
@@ -155,6 +180,9 @@ class ToolRegistry {
     _disposed = true;
     final ordered = _providers.values.toList().reversed.toList();
     _providers.clear();
+    // Cleared with the providers: a stale protected name would refuse the
+    // built-in's own re-registration on the next engine start.
+    _protected.clear();
     _invalidate();
     for (final provider in ordered) {
       await _safeUnload(provider);
@@ -165,6 +193,7 @@ class ToolRegistry {
   void reopen() {
     _disposed = false;
     _providers.clear();
+    _protected.clear();
     _invalidate();
   }
 
