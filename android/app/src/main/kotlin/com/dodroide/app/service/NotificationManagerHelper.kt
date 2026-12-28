@@ -164,6 +164,16 @@ object NotificationManagerHelper {
             )
             .addAction(
                 0,
+                "Resume",
+                actionIntent(
+                    context,
+                    NotificationActionReceiver.ACTION_GOAL_RESUME,
+                    23,
+                    mapOf("goalId" to goalId)
+                )
+            )
+            .addAction(
+                0,
                 "Stop",
                 actionIntent(
                     context,

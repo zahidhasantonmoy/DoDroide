@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+enum AutoCompactAction { none, compactNow, pauseCompactResume }
+
 @immutable
 class CompactionResult {
   const CompactionResult({
@@ -77,6 +79,20 @@ class ContextCompactor {
 
   bool needsAutoCompact(List<Map<String, dynamic>> messages) {
     return estimateTokens(messages) >= (tokenBudget * autoCompactRatio);
+  }
+
+  /// Checks **actual** router-reported token usage against `context_limit` (§3):
+  /// - `>= 0.80`: compact with rolling summary (logged, JSON contract intact).
+  /// - `>= 0.95`: hard-pause worker → compact → resume (never truncate silently).
+  AutoCompactAction evaluateActualUsage({
+    required int actualTokensUsed,
+    required int modelContextLimit,
+  }) {
+    if (modelContextLimit <= 0) return AutoCompactAction.none;
+    final ratio = actualTokensUsed / modelContextLimit;
+    if (ratio >= 0.95) return AutoCompactAction.pauseCompactResume;
+    if (ratio >= 0.80) return AutoCompactAction.compactNow;
+    return AutoCompactAction.none;
   }
 
   CompactionResult compact(List<Map<String, dynamic>> messages) {
