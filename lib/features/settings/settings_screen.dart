@@ -46,6 +46,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       ('permissions', Icons.shield_outlined, 'Agent & permissions', null),
       ('autopilot', Icons.auto_awesome, 'Autopilot limits', null),
       ('pc-mode', Icons.laptop_chromebook, 'PC Mode (Web Remote)', null),
+      ('hooks', Icons.webhook_outlined, 'Hooks Manager', null),
+      ('skills', Icons.auto_fix_high_outlined, 'Skills Manager', null),
+      ('memory', Icons.psychology_outlined, 'Agent Memory', null),
+      ('notifications', Icons.notifications_outlined, 'Notifications', null),
+      ('diagnostics', Icons.bug_report_outlined, 'Diagnostics', null),
       ('usage', Icons.data_usage_outlined, 'Usage', null),
       ('health', Icons.health_and_safety_outlined, 'Health check', null),
       ('lock', Icons.lock_outline, 'App Lock', null),
@@ -83,6 +88,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     context.go('/settings/autopilot');
                   } else if (id == 'pc-mode') {
                     context.go('/settings/pc-mode');
+                  } else if (id == 'hooks') {
+                    context.go('/settings/hooks');
+                  } else if (id == 'skills') {
+                    context.go('/settings/skills');
+                  } else if (id == 'memory') {
+                    context.go('/settings/memory');
+                  } else if (id == 'notifications') {
+                    context.go('/settings/notifications');
+                  } else if (id == 'diagnostics') {
+                    context.go('/settings/diagnostics');
                   } else if (id == 'usage') {
                     context.go('/settings/usage');
                   } else if (id == 'health') {

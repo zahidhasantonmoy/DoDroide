@@ -34,6 +34,25 @@ class RemoteActions {
   static const String browserApprove = 'browser.approve';
   static const String browserExportApis = 'browser.export_apis';
   static const String phoneOnlyBiometric = 'security.biometric';
+  static const String settingsWrite = 'settings.write';
+  static const String settingsEditing = 'settings.editing';
+  static const String keysAdd = 'keys.add';
+  static const String keysRotate = 'keys.rotate';
+  static const String keysRemove = 'keys.remove';
+  static const String diffgateResolve = 'diffgate.resolve';
+  static const String guardResolve = 'guard.resolve';
+  static const String qualityAction = 'quality.action';
+  static const String checkpointRollback = 'checkpoint.rollback';
+  static const String costRaiseCap = 'cost.raise_cap';
+  static const String voiceTurn = 'voice.turn';
+  static const String voiceDictate = 'voice.dictate';
+  static const String fileCreate = 'file.create';
+  static const String fileDelete = 'file.delete';
+  static const String fileRename = 'file.rename';
+  static const String fileSearch = 'file.search';
+  static const String indexRebuild = 'index.rebuild';
+  static const String githubAction = 'github.action';
+  static const String reportExport = 'report.export';
 
   static const Set<String> all = {
     chatSend,
@@ -64,6 +83,25 @@ class RemoteActions {
     browserApprove,
     browserExportApis,
     phoneOnlyBiometric,
+    settingsWrite,
+    settingsEditing,
+    keysAdd,
+    keysRotate,
+    keysRemove,
+    diffgateResolve,
+    guardResolve,
+    qualityAction,
+    checkpointRollback,
+    costRaiseCap,
+    voiceTurn,
+    voiceDictate,
+    fileCreate,
+    fileDelete,
+    fileRename,
+    fileSearch,
+    indexRebuild,
+    githubAction,
+    reportExport,
   };
 
   /// Actions that are strictly read-only and permitted even in view-only mode.

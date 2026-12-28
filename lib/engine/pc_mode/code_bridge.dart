@@ -171,4 +171,93 @@ class CodeBridge {
         : content;
     await onAskAgentAboutFile?.call(relativePath, snippet);
   }
+
+  /// Creates a new file or folder inside the active project.
+  Future<Map<String, dynamic>> createEntry({
+    required String relativePath,
+    bool isDir = false,
+    String initialContent = '',
+  }) async {
+    if (_isBlockedSecretPath(relativePath)) {
+      throw StateError('Blocked secret path: $relativePath');
+    }
+    final full = _safeResolve(relativePath);
+    if (isDir) {
+      await Directory(full).create(recursive: true);
+    } else {
+      final f = File(full);
+      await f.parent.create(recursive: true);
+      await f.writeAsString(initialContent);
+    }
+    return {'ok': true, 'path': relativePath, 'isDir': isDir};
+  }
+
+  /// Renames a file or folder inside the active project.
+  Future<Map<String, dynamic>> renameEntry({
+    required String oldPath,
+    required String newPath,
+  }) async {
+    if (_isBlockedSecretPath(oldPath) || _isBlockedSecretPath(newPath)) {
+      throw StateError('Blocked secret path');
+    }
+    final fullOld = _safeResolve(oldPath);
+    final fullNew = _safeResolve(newPath);
+    final f = File(fullOld);
+    if (await f.exists()) {
+      await f.rename(fullNew);
+    } else {
+      await Directory(fullOld).rename(fullNew);
+    }
+    return {'ok': true, 'oldPath': oldPath, 'newPath': newPath};
+  }
+
+  /// Deletes a file inside the active project (blocked secret paths rejected).
+  Future<Map<String, dynamic>> deleteEntry(String relativePath) async {
+    if (_isBlockedSecretPath(relativePath)) {
+      throw StateError('Blocked secret path: $relativePath');
+    }
+    final full = _safeResolve(relativePath);
+    final f = File(full);
+    if (await f.exists()) {
+      await f.delete();
+    } else {
+      final d = Directory(full);
+      if (await d.exists()) await d.delete(recursive: true);
+    }
+    return {'ok': true, 'path': relativePath};
+  }
+
+  /// Searches file names & content inside the active project.
+  Future<List<Map<String, dynamic>>> search(String query, {int limit = 40}) async {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return const [];
+    final root = resolveProjectRoot();
+    if (root == null || root.isEmpty) return const [];
+    final normalizedRoot = p.normalize(p.absolute(root));
+    final dir = Directory(normalizedRoot);
+    if (!await dir.exists()) return const [];
+    final results = <Map<String, dynamic>>[];
+    await for (final entity in dir.list(recursive: true, followLinks: false)) {
+      if (entity is! File) continue;
+      final rel = p.relative(entity.path, from: normalizedRoot).replaceAll('\\', '/');
+      if (rel.contains('.git/') || rel.contains('build/') || rel.contains('node_modules/')) continue;
+      if (_isBlockedSecretPath(rel)) continue;
+      if (rel.toLowerCase().contains(q)) {
+        results.add({'path': rel, 'line': 1, 'preview': rel});
+        if (results.length >= limit) break;
+        continue;
+      }
+      try {
+        final lines = await entity.readAsLines();
+        for (var i = 0; i < lines.length; i++) {
+          if (lines[i].toLowerCase().contains(q)) {
+            results.add({'path': rel, 'line': i + 1, 'preview': lines[i].trim()});
+            if (results.length >= limit) return results;
+            break;
+          }
+        }
+      } catch (_) {}
+    }
+    return results;
+  }
 }

@@ -35,6 +35,7 @@
       <button class="nav-btn" data-tab="code">Code</button>
       <button class="nav-btn" data-tab="terminal">Terminal</button>
       <button class="nav-btn" data-tab="browser">Browser Agent</button>
+      <button class="nav-btn" data-tab="github">GitHub</button>
       <button class="nav-btn" data-tab="approvals">Approvals <span id="approvals-count" class="count-pill hidden">0</span></button>
       <button class="nav-btn" data-tab="logs">Logs</button>
       <button class="nav-btn" data-tab="settings">Settings</button>
@@ -54,6 +55,7 @@
             <option value="goal">Goal</option>
           </select>
           <input id="chat-input" type="text" placeholder="Ask DoDroide or type / for skills…" />
+          <button type="button" class="btn-ghost" id="chat-mic" title="Voice Planner / Dictation">🎤</button>
           <button type="submit" class="btn-primary" id="chat-send">Send</button>
           <button type="button" class="btn-ghost" id="chat-stop">Stop</button>
         </form>
@@ -141,6 +143,27 @@
         </div>
       </section>
 
+      <!-- GitHub -->
+      <section id="tab-github" class="tab-panel">
+        <div class="panel-header">
+          <h2>GitHub &amp; Pull Requests</h2>
+          <div class="row-actions">
+            <button id="gh-sync-btn" class="btn-ghost" type="button">Pull</button>
+            <button id="gh-push-btn" class="btn-primary" type="button">Push (guarded)</button>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <h3>Branches &amp; Commits</h3>
+            <ul id="gh-commits" class="list small"></ul>
+          </div>
+          <div class="card">
+            <h3>Pull Requests &amp; Issues</h3>
+            <ul id="gh-prs" class="list small"></ul>
+          </div>
+        </div>
+      </section>
+
       <!-- Approvals -->
       <section id="tab-approvals" class="tab-panel">
         <h2>Approvals &amp; Audit</h2>
@@ -175,9 +198,30 @@
             <button id="setting-save-btn" class="btn-primary" type="button">Apply limits</button>
           </div>
           <div class="card">
-            <h3>Models &amp; routing (read-only masked)</h3>
-            <p class="muted small">API keys and credentialed URLs stay exclusively on the phone.</p>
+            <h3>Models &amp; routing (masked)</h3>
+            <p class="muted small">Raw API keys never leave the phone. Submit once to add/rotate.</p>
             <div id="models-masked-list" class="stack"></div>
+            <div class="pair-form" style="margin-top:10px">
+              <input id="key-provider-input" type="text" placeholder="Provider (e.g. freellm, gemini)" />
+              <input id="key-secret-input" type="password" placeholder="Paste new API key (write-only)" />
+              <button id="key-rotate-btn" class="btn-primary" type="button">Add / Rotate key</button>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Full Settings (Live Synced via SettingsWrite)</h3>
+            <label>Language
+              <select id="setting-lang">
+                <option value="en">English (en)</option>
+                <option value="bn">বাংলা (bn)</option>
+              </select>
+            </label>
+            <label class="toggle-row"><input id="setting-quiet" type="checkbox" checked /> <span>Quiet hours (23:00–07:00)</span></label>
+            <label class="toggle-row"><input id="setting-autolearn" type="checkbox" checked /> <span>Auto-learn (LEARNINGS.md)</span></label>
+            <label class="toggle-row"><input id="setting-fim" type="checkbox" /> <span>FIM ghost text autocomplete</span></label>
+            <label>Cost cap (USD) <input id="setting-cost-cap" type="number" step="0.10" min="0" value="0.50" /></label>
+            <label>Low battery % <input id="setting-battery-pct" type="number" min="5" max="50" value="15" /></label>
+            <button id="setting-sync-btn" class="btn-primary" type="button">Save &amp; Sync</button>
+            <p id="editing-presence-hint" class="muted small"></p>
           </div>
         </div>
       </section>

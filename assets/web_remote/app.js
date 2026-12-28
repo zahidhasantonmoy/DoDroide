@@ -176,6 +176,27 @@
     });
   });
 
+  if ($('key-rotate-btn')) {
+    $('key-rotate-btn').addEventListener('click', async () => {
+      const provider = ($('key-provider-input').value || 'custom').trim();
+      const secret = ($('key-secret-input').value || '').trim();
+      if (!secret) return;
+      $('key-secret-input').value = '';
+      await sendCommand('keys.add', { provider, secret });
+    });
+  }
+
+  if ($('setting-sync-btn')) {
+    $('setting-sync-btn').addEventListener('click', async () => {
+      await sendCommand('settings.write', { key: 'language', value: $('setting-lang').value });
+      await sendCommand('settings.write', { key: 'notifications.quietHoursEnabled', value: $('setting-quiet').checked });
+      await sendCommand('settings.write', { key: 'memory.autoLearn', value: $('setting-autolearn').checked });
+      await sendCommand('settings.write', { key: 'editor.fimEnabled', value: $('setting-fim').checked });
+      await sendCommand('settings.write', { key: 'cost.perGoalCapUsd', value: Number($('setting-cost-cap').value || 0.5) });
+      await sendCommand('settings.write', { key: 'power.lowBatteryPct', value: Number($('setting-battery-pct').value || 15) });
+    });
+  }
+
   $('away-badge').addEventListener('click', () => $('away-drawer').classList.toggle('hidden'));
   $('away-close').addEventListener('click', () => $('away-drawer').classList.add('hidden'));
 
@@ -323,6 +344,24 @@
     } else if (ch === 'browser') {
       if (p.url) $('browser-url').textContent = p.url;
       if (p.dataUrl) $('browser-frame').src = p.dataUrl;
+    } else if (ch === 'settings') {
+      if (ev.type === 'settings_changed') {
+        if (p.key === 'language' && (p.new === 'en' || p.new === 'bn')) {
+          lang = p.new;
+          applyI18n();
+        }
+        if (p.lwwToast) {
+          const hint = $('editing-presence-hint');
+          if (hint) hint.textContent = p.lwwToast;
+        }
+      } else if (ev.type === 'editing_presence') {
+        const hint = $('editing-presence-hint');
+        if (hint && (p.editors || []).length > 0) {
+          hint.textContent = 'Also editing on: ' + p.editors.join(', ');
+        }
+      } else if (ev.type === 'keys_changed') {
+        loadMaskedModels();
+      }
     } else if (ch === 'logs') {
       allLogs.push(p);
       renderLogs();

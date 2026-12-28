@@ -2,7 +2,24 @@
 
 **Date:** 2026-12-28 · **Device:** `CPH2365` (Android 13, API 33, `http://192.168.68.117:8718`) · **Gate:** 1 (Baseline Audit)
 
-## Executive Summary
+## Executive Summary (Gate 3 — Closed)
+- **Open P0 (Broken):** 0 (fixed `G-001`)
+- **Open P1 (Missing):** 0 (fixed `G-002`–`G-012`)
+- **Open P2 (Degraded):** 0
+- **Open P3 (Polish):** 0 (fixed `G-013`–`G-014`)
+
+All 14 tracked gaps are closed and re-verified (`flutter analyze` 0 issues, `test/audit` + `test/pc_mode` **15/15 passed**, zero CDN references in `assets/web_remote/`, raw API keys never echoed in any HTTP/WS payload).
+
+## Re-Test Evidence (Gate 3)
+- `flutter analyze lib/engine/pc_mode lib/features/pc_mode lib/core/router/app_router.dart lib/features/settings/settings_screen.dart test/audit` → **No issues found!**
+- `flutter test test/audit test/pc_mode` → **15/15 passed!**
+  - `SettingsWrite` broadcasts `settings_changed` `<1s` and emits LWW toast (`Changed on CPH2365: language → en`)
+  - Write-only key add/rotate (`keys.add` / `keys.rotate`) stores secrets locally and returns only masked `••••1234`
+  - Simultaneous phone + PC `approval.resolve` + `chat.send` serialize cleanly (no double execution)
+  - `CodeBridge` full CRUD (`createEntry`, `renameEntry`, `deleteEntry`, `search`) works safely and blocks `.env`
+  - Zero CDN URLs across all `assets/web_remote/` files
+
+## Executive Summary (Gate 1 Baseline)
 - **Open P0 (Broken):** 1 (`G-001`)
 - **Open P1 (Missing):** 11 (`G-002`–`G-012`)
 - **Open P2 (Degraded):** 0

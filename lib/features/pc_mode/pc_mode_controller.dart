@@ -10,6 +10,7 @@ import '../../engine/pc_mode/live_mirror_bus.dart';
 import '../../engine/pc_mode/pairing_manager.dart';
 import '../../engine/pc_mode/pc_mode_models.dart';
 import '../../engine/pc_mode/pc_mode_server.dart';
+import '../../engine/pc_mode/settings_sync_service.dart';
 import '../../engine/pc_mode/terminal_bridge.dart';
 import '../../engine/router/model_router_v2.dart';
 import '../../engine/router/provider_health_monitor.dart';
@@ -105,12 +106,14 @@ class PcModeController extends Notifier<PcModeState> {
   late final TerminalBridge _terminalBridge;
   late final CodeBridge _codeBridge;
   late final BrowserBridge _browserBridge;
+  late final SettingsSyncService _settingsSync;
   PcModeServer? _server;
 
   LiveMirrorBus get bus => _bus;
   PairingManager get pairing => _pairing;
   TerminalBridge get terminalBridge => _terminalBridge;
   BrowserBridge get browserBridge => _browserBridge;
+  SettingsSyncService get settingsSync => _settingsSync;
 
   @override
   PcModeState build() {
@@ -122,6 +125,7 @@ class PcModeController extends Notifier<PcModeState> {
       },
     );
     _dispatcher = CommandDispatcher(pairingManager: _pairing);
+    _settingsSync = SettingsSyncService(bus: _bus);
     _terminalBridge = TerminalBridge(
       bus: _bus,
       onListSessions: () {
@@ -396,6 +400,110 @@ class PcModeController extends Notifier<PcModeState> {
         ok: out != null,
         commandId: req.id,
         data: {if (out != null) 'path': out},
+      );
+    });
+
+    _dispatcher.register(RemoteActions.settingsWrite, (req) async {
+      final key = (req.params['key'] as String?) ?? '';
+      final value = req.params['value'];
+      final res = await _settingsSync.write(
+        key: key,
+        value: value,
+        deviceId: req.sessionId,
+        deviceLabel: req.sessionId,
+      );
+      return RemoteCommandAck(
+        ok: true,
+        commandId: req.id,
+        data: {
+          'key': key,
+          'value': value,
+          'hadConflict': res.hadConflict,
+          if (res.conflictToast != null) 'lwwToast': res.conflictToast,
+        },
+      );
+    });
+
+    _dispatcher.register(RemoteActions.settingsEditing, (req) async {
+      _settingsSync.setEditingSection(
+        section: (req.params['section'] as String?) ?? '',
+        deviceLabel: req.sessionId,
+        editing: req.params['editing'] == true,
+      );
+      return RemoteCommandAck(ok: true, commandId: req.id);
+    });
+
+    _dispatcher.register(RemoteActions.keysAdd, (req) async {
+      final summary = await _settingsSync.addOrRotateKey(
+        keyId: (req.params['keyId'] as String?) ?? 'key_${DateTime.now().millisecondsSinceEpoch}',
+        provider: (req.params['provider'] as String?) ?? 'custom',
+        rawSecret: (req.params['secret'] as String?) ?? '',
+        deviceId: req.sessionId,
+        deviceLabel: req.sessionId,
+      );
+      return RemoteCommandAck(
+        ok: true,
+        commandId: req.id,
+        data: summary.toJson(),
+      );
+    });
+
+    _dispatcher.register(RemoteActions.keysRotate, (req) async {
+      final summary = await _settingsSync.addOrRotateKey(
+        keyId: (req.params['keyId'] as String?) ?? '',
+        provider: (req.params['provider'] as String?) ?? 'custom',
+        rawSecret: (req.params['secret'] as String?) ?? '',
+        deviceId: req.sessionId,
+        deviceLabel: req.sessionId,
+      );
+      return RemoteCommandAck(
+        ok: true,
+        commandId: req.id,
+        data: summary.toJson(),
+      );
+    });
+
+    _dispatcher.register(RemoteActions.keysRemove, (req) async {
+      final ok = await _settingsSync.removeKey(
+        keyId: (req.params['keyId'] as String?) ?? '',
+        deviceId: req.sessionId,
+        deviceLabel: req.sessionId,
+      );
+      return RemoteCommandAck(ok: ok, commandId: req.id);
+    });
+
+    _dispatcher.register(RemoteActions.fileCreate, (req) async {
+      final data = await _codeBridge.createEntry(
+        relativePath: (req.params['path'] as String?) ?? '',
+        isDir: req.params['isDir'] == true,
+        initialContent: (req.params['content'] as String?) ?? '',
+      );
+      return RemoteCommandAck(ok: true, commandId: req.id, data: data);
+    });
+
+    _dispatcher.register(RemoteActions.fileRename, (req) async {
+      final data = await _codeBridge.renameEntry(
+        oldPath: (req.params['oldPath'] as String?) ?? '',
+        newPath: (req.params['newPath'] as String?) ?? '',
+      );
+      return RemoteCommandAck(ok: true, commandId: req.id, data: data);
+    });
+
+    _dispatcher.register(RemoteActions.fileDelete, (req) async {
+      final data = await _codeBridge.deleteEntry(
+        (req.params['path'] as String?) ?? '',
+      );
+      return RemoteCommandAck(ok: true, commandId: req.id, data: data);
+    });
+
+    _dispatcher.register(RemoteActions.fileSearch, (req) async {
+      final hits = await _codeBridge.search(
+        (req.params['query'] as String?) ?? '',
+      );
+      return RemoteCommandAck(
+        ok: true,
+        commandId: req.id,
+        data: {'results': hits},
       );
     });
   }

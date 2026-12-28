@@ -7,7 +7,10 @@ import '../../features/chat/chat_screen.dart';
 import '../../features/config/config_editor_screen.dart';
 import '../../features/extensions/extensions_screen.dart';
 import '../../features/github/github_screen.dart';
+import '../../features/github/pr_detail_screen.dart';
+import '../../engine/git/git_agent_tools.dart';
 import '../../features/goal/autopilot_limits_screen.dart';
+import '../../features/goal/checkpoints_screen.dart';
 import '../../features/goal/goal_activity_screen.dart';
 import '../../features/goal/goal_approvals_screen.dart';
 import '../../features/goal/goal_log_viewer_screen.dart';
@@ -15,13 +18,20 @@ import '../../features/goal/goal_summary_screen.dart';
 import '../../features/ide/command_palette.dart';
 import '../../features/ide/diff_review_screen.dart';
 import '../../features/ide/ide_workspace_screen.dart';
+import '../../features/memory/agent_memory_screen.dart';
 import '../../features/more/more_screen.dart';
 import '../../features/pc_mode/pc_mode_controller.dart';
 import '../../features/pc_mode/pc_mode_screen.dart';
 import '../../features/plan/plan_screen.dart';
+import '../../features/power/hooks_manager_screen.dart';
+import '../../features/power/skills_manager_screen.dart';
+import '../../engine/power/hooks_engine.dart';
+import '../../engine/power/skills_manager.dart';
 import '../../features/projects/projects_home_screen.dart';
+import '../../features/settings/diagnostics_screen.dart';
 import '../../features/settings/general_settings_screen.dart';
 import '../../features/settings/models_keys_screen.dart';
+import '../../features/settings/notification_settings_screen.dart';
 import '../../features/settings/permissions_settings_screen.dart';
 import '../../features/settings/usage_screen.dart';
 import '../../features/settings/settings_screen.dart';
@@ -31,6 +41,7 @@ import '../../features/setup/setup_wizard_screen.dart';
 import '../../features/storage/storage_status_screen.dart';
 import '../../features/tasks/tasks_backbone_screen.dart';
 import '../../features/terminal/terminal_screen.dart';
+import '../../features/voice/voice_planner_screen.dart';
 import '../../engine/engine_controller.dart';
 import '../errors/app_error.dart';
 import '../errors/error_alert_center.dart';
@@ -135,6 +146,52 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/settings/pc-mode',
             builder: (context, state) => const PcModeScreen(),
+          ),
+          GoRoute(
+            path: '/settings/diagnostics',
+            builder: (context, state) => const DiagnosticsScreen(),
+          ),
+          GoRoute(
+            path: '/settings/notifications',
+            builder: (context, state) => const NotificationSettingsScreen(),
+          ),
+          GoRoute(
+            path: '/settings/hooks',
+            builder: (context, state) => const HooksManagerScreen(
+              hooks: HooksEngine.shippedExamples,
+            ),
+          ),
+          GoRoute(
+            path: '/settings/skills',
+            builder: (context, state) => const SkillsManagerScreen(
+              skills: SkillsManager.builtInSkills,
+            ),
+          ),
+          GoRoute(
+            path: '/settings/memory',
+            builder: (context, state) => const AgentMemoryScreen(entries: []),
+          ),
+          GoRoute(
+            path: '/goals/:id/checkpoints',
+            builder: (context, state) =>
+                const CheckpointsScreen(checkpoints: []),
+          ),
+          GoRoute(
+            path: '/github/pr/:number',
+            builder: (context, state) => PrDetailScreen(
+              pr: GitHubPullRequest(
+                number: int.tryParse(state.pathParameters['number'] ?? '') ?? 1,
+                title: 'Pull Request #${state.pathParameters['number'] ?? '1'}',
+                body: 'Open from Git Hub to inspect details.',
+                state: 'open',
+                headBranch: 'goal/branch',
+                baseBranch: 'main',
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/voice-planner',
+            builder: (context, state) => const VoicePlannerScreen(),
           ),
           GoRoute(
             path: '/goals/:id/activity',
@@ -442,7 +499,7 @@ class _TopBar extends ConsumerWidget {
               onTap: () => context.go('/settings/pc-mode'),
               child: CadenceStatusChip(
                 label: pcModeState.connectedCount > 0
-                    ? 'PC · ${pcModeState.connectedCount}'
+                    ? '${pcModeState.connectedCount}'
                     : 'PC',
                 showDot: true,
                 tone: CadenceChipTone.primary,
@@ -460,7 +517,7 @@ class _TopBar extends ConsumerWidget {
               onTap: () => context.go(chipTarget),
               onLongPress: () => context.go('/settings/health'),
               child: CadenceStatusChip(
-                label: chipLabel,
+                label: isTablet ? chipLabel : 'On',
                 showDot: true,
                 tone: chipTone,
               ),

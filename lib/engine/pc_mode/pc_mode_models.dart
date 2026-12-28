@@ -11,6 +11,14 @@ class MirrorChannels {
   static const String browser = 'browser';
   static const String logs = 'logs';
   static const String presence = 'presence';
+  static const String settings = 'settings';
+  static const String diffgate = 'diffgate';
+  static const String guard = 'guard';
+  static const String cost = 'cost';
+  static const String voice = 'voice';
+  static const String index = 'index';
+  static const String checkpoints = 'checkpoints';
+  static const String github = 'github';
 
   static String terminal(String sessionId) => 'terminal:$sessionId';
 }
