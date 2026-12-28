@@ -159,7 +159,13 @@ class GoalStore {
   Future<void> _writeAtomic(String targetPath, String content) async {
     final tmpPath = '$targetPath.tmp';
     final tmpFile = File(tmpPath);
-    await tmpFile.writeAsString(content, flush: true);
+    final raf = await tmpFile.open(mode: FileMode.write);
+    try {
+      await raf.writeString(content);
+      await raf.flush();
+    } finally {
+      await raf.close();
+    }
     final targetFile = File(targetPath);
     if (await targetFile.exists()) {
       await targetFile.delete();

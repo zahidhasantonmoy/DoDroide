@@ -771,6 +771,25 @@ class PcModeController extends Notifier<PcModeState> {
             'id': msg.id,
             'role': msg.role.name,
             'text': msg.text,
+            'isInProgress': msg.isInProgress,
+          },
+        );
+      } else if (next.messages.isNotEmpty &&
+          prev != null &&
+          prev.messages.isNotEmpty &&
+          next.messages.last.id == prev.messages.last.id &&
+          (next.messages.last.text != prev.messages.last.text ||
+              next.messages.last.isInProgress !=
+                  prev.messages.last.isInProgress)) {
+        final msg = next.messages.last;
+        _bus.emit(
+          channel: MirrorChannels.chat,
+          type: 'message_update',
+          payload: {
+            'id': msg.id,
+            'role': msg.role.name,
+            'text': msg.text,
+            'isInProgress': msg.isInProgress,
           },
         );
       }

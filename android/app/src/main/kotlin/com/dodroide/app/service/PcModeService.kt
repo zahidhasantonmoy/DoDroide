@@ -81,8 +81,39 @@ class PcModeService : Service() {
                 "hasWifi" to hasWifi,
                 "ip" to wifiIp,
                 "ssid" to ssid,
+                "vpnInterfaces" to findVpnInterfaces(),
                 "error" to reason
             )
+        }
+
+        /** Discovers active VPN IPv4 interfaces (Tailscale/ZeroTier/WireGuard/tun*) — never 0.0.0.0. */
+        fun findVpnInterfaces(): List<Map<String, String>> {
+            val out = mutableListOf<Map<String, String>>()
+            try {
+                val interfaces = NetworkInterface.getNetworkInterfaces() ?: return out
+                for (ni in interfaces) {
+                    if (!ni.isUp || ni.isLoopback) continue
+                    val name = ni.name.lowercase()
+                    val isVpn = name.startsWith("tun") ||
+                        name.startsWith("tap") ||
+                        name.startsWith("wg") ||
+                        name.startsWith("tailscale") ||
+                        name.startsWith("zt")
+                    if (!isVpn) continue
+                    for (addr in ni.inetAddresses) {
+                        if (addr is Inet4Address && !addr.isLoopbackAddress) {
+                            val label = when {
+                                name.startsWith("tailscale") -> "Tailscale"
+                                name.startsWith("zt") -> "ZeroTier"
+                                name.startsWith("wg") -> "WireGuard"
+                                else -> "VPN (${ni.name})"
+                            }
+                            out.add(mapOf("label" to label, "iface" to ni.name, "ip" to (addr.hostAddress ?: "")))
+                        }
+                    }
+                }
+            } catch (_: Exception) {}
+            return out
         }
 
         private fun findWifiIpv4(): String? {

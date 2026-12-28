@@ -1,0 +1,6 @@
+﻿appId: com.dodroide.app
+---
+- launchApp
+- tapOn: "More"
+- tapOn: "Settings"
+- assertVisible: "Battery & autostart"

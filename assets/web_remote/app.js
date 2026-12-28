@@ -607,8 +607,23 @@
   }
 
   const renderedMsgIds = new Set();
+  const renderedMsgNodes = new Map();
   function appendChat(payload) {
-    if (payload.id && renderedMsgIds.has(payload.id)) return;
+    if (payload.id && renderedMsgIds.has(payload.id)) {
+      const existing = renderedMsgNodes.get(payload.id);
+      if (existing) {
+        const body = existing.querySelector('.msg-body');
+        if (body) {
+          body.innerHTML = '';
+          renderRichText(body, payload.text || '');
+        }
+        if (payload.isInProgress === false) {
+          const ind = $('chat-activity-indicator');
+          if (ind) ind.classList.add('hidden');
+        }
+      }
+      return;
+    }
     if (payload.id) renderedMsgIds.add(payload.id);
     const feed = $('chat-messages');
     const el = document.createElement('div');
@@ -616,14 +631,16 @@
     el.className = 'msg ' + role;
     const tag = document.createElement('div');
     tag.className = 'msg-role-tag';
-    tag.textContent = role;
+    tag.textContent = role === 'user' ? 'You' : (role === 'assistant' ? 'DoDroide' : role);
     el.appendChild(tag);
     const body = document.createElement('div');
+    body.className = 'msg-body';
     renderRichText(body, payload.text || '');
     el.appendChild(body);
+    if (payload.id) renderedMsgNodes.set(payload.id, el);
     feed.appendChild(el);
     feed.scrollTop = feed.scrollHeight;
-    if (role !== 'user') {
+    if (role !== 'user' && payload.isInProgress !== true) {
       const ind = $('chat-activity-indicator');
       if (ind) ind.classList.add('hidden');
     }
@@ -753,6 +770,10 @@
       if (p.projects) {
         projectsCache = p.projects;
         activeProjectId = p.activeProjectId || activeProjectId;
+        const activeP = projectsCache.find((x) => x.id === activeProjectId);
+        if ($('sidebar-active-repo') && activeP) {
+          $('sidebar-active-repo').textContent = activeP.name || activeP.id || '—';
+        }
         renderProjectsAndGoals();
       }
       renderLogs();
@@ -841,6 +862,10 @@
       renderTerminalTabs();
       projectsCache = snap.projects || [];
       activeProjectId = snap.activeProjectId || null;
+      const activeP = projectsCache.find((x) => x.id === activeProjectId);
+      if ($('sidebar-active-repo') && activeP) {
+        $('sidebar-active-repo').textContent = activeP.name || activeP.id || '—';
+      }
       goalsCache = snap.goals || [];
       renderProjectsAndGoals();
       if (snap.activeGoal) renderGoal(snap.activeGoal);

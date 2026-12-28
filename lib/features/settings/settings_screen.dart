@@ -10,12 +10,16 @@ import '../config/config_repository.dart';
 import '../goal/autopilot_limits_screen.dart';
 import '../pc_mode/pc_mode_screen.dart';
 import '../setup/health_check_screen.dart';
+import 'backup_restore_screen.dart';
 import 'diagnostics_screen.dart';
 import 'general_settings_screen.dart';
 import 'models_keys_screen.dart';
 import 'notification_settings_screen.dart';
+import 'oem_guide_screen.dart';
+import 'performance_settings_screen.dart';
 import 'permissions_settings_screen.dart';
 import 'usage_screen.dart';
+import 'vault_redaction_screen.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -52,6 +56,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       ('skills', Icons.auto_fix_high_outlined, 'Skills Manager', null),
       ('memory', Icons.psychology_outlined, 'Agent Memory', null),
       ('notifications', Icons.notifications_outlined, 'Notifications', null),
+      ('security', Icons.shield_outlined, 'Vault & redaction', null),
+      ('backup', Icons.backup_outlined, 'Backup & restore', null),
+      ('oem-guide', Icons.battery_saver_outlined, 'Battery & autostart', null),
+      ('performance', Icons.speed_outlined, 'Performance', null),
       ('diagnostics', Icons.bug_report_outlined, 'Diagnostics', null),
       ('usage', Icons.data_usage_outlined, 'Usage', null),
       ('health', Icons.health_and_safety_outlined, 'Health check', null),
@@ -98,6 +106,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     context.go('/settings/memory');
                   } else if (id == 'notifications') {
                     context.go('/settings/notifications');
+                  } else if (id == 'security') {
+                    context.go('/settings/security');
+                  } else if (id == 'backup') {
+                    context.go('/settings/backup');
+                  } else if (id == 'oem-guide') {
+                    context.go('/settings/oem-guide');
+                  } else if (id == 'performance') {
+                    context.go('/settings/performance');
                   } else if (id == 'diagnostics') {
                     context.go('/settings/diagnostics');
                   } else if (id == 'usage') {
@@ -180,6 +196,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             'autopilot' => const AutopilotLimitsScreen(embedded: true),
             'pc-mode' => const PcModeScreen(embedded: true),
             'notifications' => const NotificationSettingsScreen(),
+            'security' => const VaultRedactionScreen(embedded: true),
+            'backup' => const BackupRestoreScreen(embedded: true),
+            'oem-guide' => const OemGuideScreen(embedded: true),
+            'performance' => const PerformanceSettingsScreen(embedded: true),
             'diagnostics' => const DiagnosticsScreen(),
             'usage' => const UsageScreen(embedded: true),
             'health' => const HealthCheckScreen(embedded: true),

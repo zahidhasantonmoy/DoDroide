@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../core/security/redactor.dart';
 import '../../core/security/secret_guard.dart';
 import 'pc_mode_models.dart';
 
@@ -13,13 +14,16 @@ import 'pc_mode_models.dart';
 class LiveMirrorBus {
   LiveMirrorBus({
     SecretGuard? secretGuard,
+    Redactor? redactor,
     this.chatBackfillLimit = 50,
     this.logsBackfillLimit = 100,
     this.terminalBackfillLines = 200,
     this.globalHistoryLimit = 500,
-  }) : _secretGuard = secretGuard ?? SecretGuard();
+  }) : _secretGuard = secretGuard ?? SecretGuard(),
+       _redactor = redactor ?? Redactor();
 
   final SecretGuard _secretGuard;
+  final Redactor _redactor;
   final int chatBackfillLimit;
   final int logsBackfillLimit;
   final int terminalBackfillLines;
@@ -148,7 +152,7 @@ class LiveMirrorBus {
     if (value is String) {
       // Preserve base64 data URIs for browser screenshot frames untouched.
       if (value.startsWith('data:image/')) return value;
-      return _secretGuard.redact(value);
+      return _secretGuard.redact(_redactor.redact(value));
     }
     if (value is Map) {
       return _sanitizeMap(

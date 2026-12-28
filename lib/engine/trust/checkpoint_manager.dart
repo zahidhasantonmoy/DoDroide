@@ -119,8 +119,60 @@ class CheckpointManager {
       isRollbackPoint: isRollbackPoint,
     );
     _checkpoints.add(rec);
+    await _persistSnapshot(rec);
     await _persistIndex(goalId);
     return rec;
+  }
+
+  /// Loads persisted checkpoints and their pre-mutation file snapshots from disk.
+  Future<void> loadFromDisk(String goalId) async {
+    final dir = Directory(
+      p.join(projectRootPath, '.dodroide', 'checkpoints', goalId),
+    );
+    final indexFile = File(p.join(dir.path, 'index.json'));
+    if (!await indexFile.exists()) return;
+    try {
+      final decoded = jsonDecode(await indexFile.readAsString()) as List<dynamic>;
+      _checkpoints.removeWhere((c) => c.goalId == goalId);
+      for (final item in decoded.whereType<Map>()) {
+        final m = Map<String, dynamic>.from(item);
+        final id = (m['id'] as String?) ?? '';
+        Map<String, String> snapshots = const {};
+        final snapFile = File(p.join(dir.path, '$id.json'));
+        if (await snapFile.exists()) {
+          final snapRaw =
+              jsonDecode(await snapFile.readAsString()) as Map<String, dynamic>;
+          snapshots = snapRaw.map((k, v) => MapEntry(k, v.toString()));
+        }
+        _checkpoints.add(
+          CheckpointRecord(
+            id: id,
+            goalId: (m['goal_id'] as String?) ?? goalId,
+            taskId: (m['task_id'] as String?) ?? '',
+            stepLabel: (m['step_label'] as String?) ?? '',
+            filesTouched:
+                (m['files_touched'] as List?)?.map((e) => e.toString()).toList() ??
+                const [],
+            createdAt:
+                DateTime.tryParse((m['created_at'] as String?) ?? '') ??
+                DateTime.now(),
+            tokenDelta: (m['token_delta'] as num?)?.toInt() ?? 0,
+            fileSnapshots: snapshots,
+            isRollbackPoint: m['is_rollback_point'] == true,
+            isGitBacked: m['is_git_backed'] == true,
+          ),
+        );
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _persistSnapshot(CheckpointRecord rec) async {
+    final dir = Directory(
+      p.join(projectRootPath, '.dodroide', 'checkpoints', rec.goalId),
+    );
+    await dir.create(recursive: true);
+    final snapFile = File(p.join(dir.path, '${rec.id}.json'));
+    await snapFile.writeAsString(jsonEncode(rec.fileSnapshots), flush: true);
   }
 
   /// Prepares a rollback plan and detects any overlapping [userModifiedFiles].

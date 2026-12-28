@@ -28,13 +28,17 @@ import '../../features/power/skills_manager_screen.dart';
 import '../../engine/power/hooks_engine.dart';
 import '../../engine/power/skills_manager.dart';
 import '../../features/projects/projects_home_screen.dart';
+import '../../features/settings/backup_restore_screen.dart';
 import '../../features/settings/diagnostics_screen.dart';
 import '../../features/settings/general_settings_screen.dart';
 import '../../features/settings/models_keys_screen.dart';
 import '../../features/settings/notification_settings_screen.dart';
+import '../../features/settings/oem_guide_screen.dart';
+import '../../features/settings/performance_settings_screen.dart';
 import '../../features/settings/permissions_settings_screen.dart';
 import '../../features/settings/usage_screen.dart';
 import '../../features/settings/settings_screen.dart';
+import '../../features/settings/vault_redaction_screen.dart';
 import '../../features/setup/app_lock_screen.dart';
 import '../../features/setup/health_check_screen.dart';
 import '../../features/setup/setup_wizard_screen.dart';
@@ -150,6 +154,22 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/settings/diagnostics',
             builder: (context, state) => const DiagnosticsScreen(),
+          ),
+          GoRoute(
+            path: '/settings/oem-guide',
+            builder: (context, state) => const OemGuideScreen(),
+          ),
+          GoRoute(
+            path: '/settings/security',
+            builder: (context, state) => const VaultRedactionScreen(),
+          ),
+          GoRoute(
+            path: '/settings/backup',
+            builder: (context, state) => const BackupRestoreScreen(),
+          ),
+          GoRoute(
+            path: '/settings/performance',
+            builder: (context, state) => const PerformanceSettingsScreen(),
           ),
           GoRoute(
             path: '/settings/notifications',

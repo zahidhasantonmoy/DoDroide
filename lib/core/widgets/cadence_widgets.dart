@@ -196,11 +196,14 @@ class CadenceStatusChip extends StatelessWidget {
             Icon(icon, size: 13, color: fg),
             const SizedBox(width: 4),
           ],
-          Text(
-            label,
-            style: CadenceTypography.labelSm.copyWith(
-              color: fg,
-              fontSize: 11.5,
+          Flexible(
+            child: Text(
+              label,
+              style: CadenceTypography.labelSm.copyWith(
+                color: fg,
+                fontSize: 11.5,
+              ),
+              overflow: TextOverflow.ellipsis,
             ),
           ),
         ],

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/i18n/app_localizations.dart';
@@ -805,14 +806,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             ),
           ),
 
-        // Compact Stitch composer bar: [Mode Pill ▾] [/] [Image] [TextField] [Send/Stop]
+        // Compact Stitch Modern composer bar: 2-row unified bordered card
         Builder(
           builder: (context) {
             final goalState = ref.watch(goalControllerProvider);
             final l10n = AppLocalizations.of(context);
             final isAutopilot = goalState.isAutopilotRunning;
             return Container(
-              padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
               decoration: BoxDecoration(
                 color: c.surfaceContainer,
                 border: Border(top: BorderSide(color: c.outlineVariant)),
@@ -824,101 +825,128 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       state.mode == AgentMode.goal) ...[
                     GoalChatCard(goal: goalState.activeGoal!),
                   ],
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      _ModeDropdownChip(
-                        mode: state.mode,
-                        lockedLabel:
-                            isAutopilot ? l10n.t('goalAutopilotRunning') : null,
-                        onChanged: (m) =>
-                            ref.read(chatControllerProvider.notifier).setMode(m),
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+                    decoration: BoxDecoration(
+                      color: c.surfaceContainerLowest,
+                      borderRadius: BorderRadius.circular(
+                        CadenceSpacing.radiusMd,
                       ),
-                      const SizedBox(width: 4),
-                      _ComposerIconBtn(
-                        tooltip: 'Skills menu (/)',
-                        onPressed: state.isRunning
-                            ? null
-                            : () {
-                                _inputCtrl.text = '/';
-                                _inputCtrl.selection =
-                                    const TextSelection.collapsed(offset: 1);
-                              },
-                        child: Text(
-                          '/',
-                          style: CadenceTypography.monoMd.copyWith(
-                            color: c.onSurface,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+                      border: Border.all(
+                        color: state.isRunning ? c.primary : c.outlineVariant,
                       ),
-                      const SizedBox(width: 4),
-                      _ComposerIconBtn(
-                        tooltip: 'Attach file or image',
-                        onPressed: state.isRunning ? null : _showAttachSheet,
-                        child: Icon(
-                          Icons.image_outlined,
-                          size: 18,
-                          color: c.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: TextField(
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextField(
                           controller: _inputCtrl,
                           minLines: 1,
                           maxLines: 4,
                           textInputAction: TextInputAction.send,
                           onSubmitted: (_) => _send(),
+                          style: CadenceTypography.bodyMd.copyWith(
+                            color: c.onSurface,
+                          ),
                           decoration: InputDecoration(
                             hintText: state.mode == AgentMode.goal
                                 ? l10n.t('goalPlaceholder')
-                                : 'Ask DoDroide…',
+                                : 'Ask DoDroide anything about ${activeProject?.name ?? 'this project'}…',
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            filled: false,
                             isDense: true,
                             contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 10,
+                              horizontal: 2,
+                              vertical: 4,
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 6),
-              if (state.isRunning)
-                IconButton.filled(
-                  tooltip: 'Stop',
-                  style: IconButton.styleFrom(
-                    backgroundColor: c.error,
-                    foregroundColor: c.onError,
-                    minimumSize: const Size(40, 40),
-                    padding: EdgeInsets.zero,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(
-                        CadenceSpacing.radiusDefault,
-                      ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            _ModeDropdownChip(
+                              mode: state.mode,
+                              lockedLabel: isAutopilot
+                                  ? l10n.t('goalAutopilotRunning')
+                                  : null,
+                              onChanged: (m) => ref
+                                  .read(chatControllerProvider.notifier)
+                                  .setMode(m),
+                            ),
+                            const SizedBox(width: 6),
+                            _ComposerIconBtn(
+                              tooltip: 'Skills menu (/)',
+                              onPressed: state.isRunning
+                                  ? null
+                                  : () {
+                                      _inputCtrl.text = '/';
+                                      _inputCtrl.selection =
+                                          const TextSelection.collapsed(
+                                            offset: 1,
+                                          );
+                                    },
+                              child: Text(
+                                '/',
+                                style: CadenceTypography.monoMd.copyWith(
+                                  color: c.onSurface,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            _ComposerIconBtn(
+                              tooltip: 'Attach file or image',
+                              onPressed:
+                                  state.isRunning ? null : _showAttachSheet,
+                              child: Icon(
+                                Icons.image_outlined,
+                                size: 17,
+                                color: c.onSurfaceVariant,
+                              ),
+                            ),
+                            const Spacer(),
+                            if (state.isRunning)
+                              IconButton.filled(
+                                tooltip: 'Stop',
+                                style: IconButton.styleFrom(
+                                  backgroundColor: c.error,
+                                  foregroundColor: c.onError,
+                                  minimumSize: const Size(36, 36),
+                                  padding: EdgeInsets.zero,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(
+                                      CadenceSpacing.radiusDefault,
+                                    ),
+                                  ),
+                                ),
+                                onPressed: () => ref
+                                    .read(chatControllerProvider.notifier)
+                                    .stopRun(),
+                                icon: const Icon(Icons.stop, size: 18),
+                              )
+                            else
+                              IconButton.filled(
+                                tooltip: 'Send',
+                                style: IconButton.styleFrom(
+                                  backgroundColor: c.primary,
+                                  foregroundColor: c.onPrimary,
+                                  minimumSize: const Size(36, 36),
+                                  padding: EdgeInsets.zero,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(
+                                      CadenceSpacing.radiusDefault,
+                                    ),
+                                  ),
+                                ),
+                                onPressed: _send,
+                                icon: const Icon(Icons.arrow_upward, size: 18),
+                              ),
+                          ],
+                        ),
+                      ],
                     ),
-                  ),
-                  onPressed: () =>
-                      ref.read(chatControllerProvider.notifier).stopRun(),
-                  icon: const Icon(Icons.stop, size: 19),
-                )
-              else
-                IconButton.filled(
-                  tooltip: 'Send',
-                  style: IconButton.styleFrom(
-                    backgroundColor: c.primary,
-                    foregroundColor: c.onPrimary,
-                    minimumSize: const Size(40, 40),
-                    padding: EdgeInsets.zero,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(
-                        CadenceSpacing.radiusDefault,
-                      ),
-                    ),
-                  ),
-                  onPressed: _send,
-                  icon: const Icon(Icons.arrow_upward, size: 19),
-                ),
-                    ],
                   ),
                 ],
               ),
@@ -1407,16 +1435,25 @@ class _MessageBubbleState extends State<_MessageBubble> {
       );
     }
 
+    final isAssistant = message.role == ChatMessageRole.assistant;
     final bg = switch (message.role) {
-      ChatMessageRole.user => c.primaryContainer,
+      ChatMessageRole.user => c.primary,
       ChatMessageRole.assistant => c.surfaceContainerLow,
       ChatMessageRole.tool => c.surfaceContainerLow,
       ChatMessageRole.system => c.surfaceContainerHigh,
     };
     final fg = switch (message.role) {
-      ChatMessageRole.user => c.onPrimaryContainer,
+      ChatMessageRole.user => c.onPrimary,
       _ => c.onSurface,
     };
+    final bubbleRadius = isUser
+        ? const BorderRadius.only(
+            topLeft: Radius.circular(CadenceSpacing.radiusMd),
+            bottomLeft: Radius.circular(CadenceSpacing.radiusMd),
+            bottomRight: Radius.circular(CadenceSpacing.radiusMd),
+            topRight: Radius.circular(CadenceSpacing.radiusSm),
+          )
+        : BorderRadius.circular(CadenceSpacing.radiusMd);
 
     return Align(
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
@@ -1425,6 +1462,49 @@ class _MessageBubbleState extends State<_MessageBubble> {
             ? CrossAxisAlignment.end
             : CrossAxisAlignment.start,
         children: [
+          if (isAssistant) ...[
+            Padding(
+              padding: const EdgeInsets.only(left: 2, bottom: 5),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 20,
+                    height: 20,
+                    decoration: BoxDecoration(
+                      color: c.primaryContainer,
+                      borderRadius: BorderRadius.circular(
+                        CadenceSpacing.radiusSm,
+                      ),
+                      border: Border.all(color: c.primary),
+                    ),
+                    child: Icon(
+                      Icons.terminal,
+                      size: 12,
+                      color: c.onPrimaryContainer,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'DoDroide',
+                    style: CadenceTypography.labelSm.copyWith(
+                      color: c.onSurface,
+                    ),
+                  ),
+                  if (message.isInProgress) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      'Streaming…',
+                      style: CadenceTypography.monoSm.copyWith(
+                        color: c.accent,
+                        fontSize: 10.5,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
           if (isUser && message.attachments.isNotEmpty) ...[
             Wrap(
               spacing: 6,
@@ -1438,12 +1518,14 @@ class _MessageBubbleState extends State<_MessageBubble> {
             const SizedBox(height: 4),
           ],
           Container(
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.all(12),
-            constraints: const BoxConstraints(maxWidth: 680),
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            constraints: BoxConstraints(
+              maxWidth: isUser ? 320 : 680,
+            ),
             decoration: BoxDecoration(
               color: bg,
-              borderRadius: BorderRadius.circular(CadenceSpacing.radiusMd),
+              borderRadius: bubbleRadius,
               border: Border.all(
                 color: isUser ? c.primary : c.outlineVariant,
               ),
@@ -1478,14 +1560,14 @@ class _MessageBubbleState extends State<_MessageBubble> {
                   ),
                   const SizedBox(height: 6),
                 ],
-                if (message.role == ChatMessageRole.assistant)
+                if (isAssistant)
                   ChatMarkdownView(text: message.text, textColor: fg)
                 else
                   SelectableText(
                     message.text,
                     style: CadenceTypography.bodyMd.copyWith(color: fg),
                   ),
-                if (message.role == ChatMessageRole.assistant &&
+                if (isAssistant &&
                     message.text.contains('```dodroide-plan')) ...[
                   const SizedBox(height: 10),
                   CadenceButton(
@@ -1501,6 +1583,64 @@ class _MessageBubbleState extends State<_MessageBubble> {
                     icon: Icons.public,
                     variant: CadenceButtonVariant.secondary,
                     onPressed: () => context.go('/browser'),
+                  ),
+                ],
+                if (isAssistant && !message.isInProgress && message.text.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.only(top: 6),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        top: BorderSide(
+                          color: c.outlineVariant.withValues(alpha: 0.6),
+                        ),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        InkWell(
+                          borderRadius: BorderRadius.circular(
+                            CadenceSpacing.radiusSm,
+                          ),
+                          onTap: () {
+                            Clipboard.setData(
+                              ClipboardData(text: message.text),
+                            );
+                            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                              const SnackBar(
+                                content: Text('Copied response'),
+                                duration: Duration(seconds: 2),
+                              ),
+                            );
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 3,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.content_copy,
+                                  size: 13,
+                                  color: c.onSurfaceVariant,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  'Copy',
+                                  style: CadenceTypography.labelSm.copyWith(
+                                    color: c.onSurfaceVariant,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ],

@@ -83,28 +83,64 @@ class GoalOrchestrator {
 
   Locker get locker => _locker;
 
-  /// Updates OS connectivity signal from `GoalService` (§8).
-  Future<GoalRecord?> setConnectivity(bool online, GoalRecord current) async {
+  /// Updates OS connectivity signal from `GoalService` (§8, Feature D).
+  ///
+  /// Uses a debounced stability delay (default 5s) before auto-resuming so
+  /// flapping mobile connections never thrash active goals.
+  Timer? _networkResumeTimer;
+
+  Future<GoalRecord?> setConnectivity(
+    bool online,
+    GoalRecord current, {
+    Duration stabilityDebounce = Duration.zero,
+    void Function(GoalRecord resumed)? onAutoResumed,
+  }) async {
     _isOnline = online;
-    if (!online && current.status == GoalStatus.running) {
-      _workerPool?.pauseAll();
-      final paused = current
-          .copyWith(
-            status: GoalStatus.paused,
-            statusReason: 'No internet — paused at step boundary',
-          )
-          .appendHistory(GoalActor.dispatcher, 'note', 'Offline pause');
-      await _persist(paused);
-      onNotification?.call(
-        'Goal paused (offline)',
-        'Will auto-resume when connectivity returns.',
-        highPriority: true,
-      );
-      return paused;
+    if (!online) {
+      _networkResumeTimer?.cancel();
+      _networkResumeTimer = null;
+      if (current.status == GoalStatus.running) {
+        _workerPool?.pauseAll();
+        final paused = current
+            .copyWith(
+              status: GoalStatus.paused,
+              statusReason: 'paused: network',
+            )
+            .appendHistory(GoalActor.dispatcher, 'note', 'paused: network');
+        await _persist(paused);
+        onNotification?.call(
+          'Network lost — auto-resumes when back online',
+          'Paused gracefully at step boundary; progress saved to journal.',
+          highPriority: true,
+        );
+        return paused;
+      }
+      return null;
     }
-    if (online &&
+
+    final isNetworkPaused =
         current.status == GoalStatus.paused &&
-        (current.statusReason?.contains('No internet') ?? false)) {
+        ((current.statusReason?.contains('network') ?? false) ||
+            (current.statusReason?.contains('No internet') ?? false));
+    if (online && isNetworkPaused) {
+      if (stabilityDebounce > Duration.zero) {
+        _networkResumeTimer?.cancel();
+        _networkResumeTimer = Timer(stabilityDebounce, () async {
+          if (!_isOnline) return;
+          _workerPool?.resumeAll();
+          final resumed = current
+              .copyWith(status: GoalStatus.running, clearStatusReason: true)
+              .appendHistory(
+                GoalActor.dispatcher,
+                'note',
+                'Back online (stable ${stabilityDebounce.inSeconds}s) — auto-resumed',
+              );
+          await _persist(resumed);
+          onNotification?.call('Back online — resuming goal', 'Network stable.');
+          onAutoResumed?.call(resumed);
+        });
+        return null;
+      }
       _workerPool?.resumeAll();
       final resumed = current
           .copyWith(status: GoalStatus.running, clearStatusReason: true)
