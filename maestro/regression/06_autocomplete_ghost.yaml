@@ -1,0 +1,5 @@
+appId: com.dodroide.app
+---
+- launchApp
+- tapOn: "Code"
+- assertVisible: ".*"

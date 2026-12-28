@@ -1,0 +1,4 @@
+appId: com.dodroide.app
+---
+- launchApp
+- assertVisible: "DoDroide"

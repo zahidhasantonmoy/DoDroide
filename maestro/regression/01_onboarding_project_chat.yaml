@@ -1,0 +1,6 @@
+appId: com.dodroide.app
+---
+- launchApp
+- assertVisible: "DoDroide"
+- tapOn: "Chat"
+- assertVisible: ".*Ask.*"
