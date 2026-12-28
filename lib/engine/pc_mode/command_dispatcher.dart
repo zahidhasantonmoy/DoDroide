@@ -53,6 +53,25 @@ class RemoteActions {
   static const String indexRebuild = 'index.rebuild';
   static const String githubAction = 'github.action';
   static const String reportExport = 'report.export';
+  static const String projectsCreate = 'projects.create';
+  static const String projectsSwitch = 'projects.switch';
+  static const String projectsRename = 'projects.rename';
+  static const String projectsDelete = 'projects.delete';
+  static const String pcModeSetViewOnly = 'pc_mode.set_view_only';
+  static const String pcModeRevokeSession = 'pc_mode.revoke_session';
+  static const String pcModeRevokeAll = 'pc_mode.revoke_all';
+  static const String pcModeRegenerateCode = 'pc_mode.regenerate_code';
+  static const String pcModeStopServer = 'pc_mode.stop_server';
+  static const String pcModeSetStopOnWifi = 'pc_mode.set_stop_on_wifi';
+  static const String configSaveRaw = 'config.save_raw';
+  static const String hooksUpsert = 'hooks.upsert';
+  static const String hooksDelete = 'hooks.delete';
+  static const String skillsUpsert = 'skills.upsert';
+  static const String skillsDelete = 'skills.delete';
+  static const String memoryUpsert = 'memory.upsert';
+  static const String memoryDelete = 'memory.delete';
+  static const String routerUpdatePolicy = 'router.update_policy';
+  static const String routerUpdateRoute = 'router.update_route';
 
   static const Set<String> all = {
     chatSend,
@@ -102,6 +121,25 @@ class RemoteActions {
     indexRebuild,
     githubAction,
     reportExport,
+    projectsCreate,
+    projectsSwitch,
+    projectsRename,
+    projectsDelete,
+    pcModeSetViewOnly,
+    pcModeRevokeSession,
+    pcModeRevokeAll,
+    pcModeRegenerateCode,
+    pcModeStopServer,
+    pcModeSetStopOnWifi,
+    configSaveRaw,
+    hooksUpsert,
+    hooksDelete,
+    skillsUpsert,
+    skillsDelete,
+    memoryUpsert,
+    memoryDelete,
+    routerUpdatePolicy,
+    routerUpdateRoute,
   };
 
   /// Actions that are strictly read-only and permitted even in view-only mode.

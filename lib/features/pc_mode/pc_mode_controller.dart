@@ -1,8 +1,13 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show Locale, ThemeMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/i18n/app_localizations.dart';
+import '../../core/security/secure_key_store.dart';
+import '../../core/theme/cadence_theme.dart';
 import '../../engine/agent_mode.dart';
+import '../../engine/goal/goal_models.dart';
 import '../../engine/pc_mode/browser_bridge.dart';
 import '../../engine/pc_mode/code_bridge.dart';
 import '../../engine/pc_mode/command_dispatcher.dart';
@@ -18,7 +23,11 @@ import '../../engine/router/router_v2_models.dart';
 import '../../platform/pc_mode_channel.dart';
 import '../browser/browser_controller.dart';
 import '../chat/chat_controller.dart';
+import '../config/config_models.dart';
+import '../config/config_repository.dart';
+import '../github/github_controller.dart';
 import '../goal/goal_controller.dart';
+import '../projects/project_models.dart';
 import '../projects/projects_controller.dart';
 import '../terminal/terminal_controller.dart';
 
@@ -125,7 +134,16 @@ class PcModeController extends Notifier<PcModeState> {
       },
     );
     _dispatcher = CommandDispatcher(pairingManager: _pairing);
-    _settingsSync = SettingsSyncService(bus: _bus);
+    _settingsSync = SettingsSyncService(
+      bus: _bus,
+      onPersistKey: _applyAndPersistSetting,
+      onStoreSecret: (keyId, provider, secret) async {
+        await ref.read(secureKeyStoreProvider).writeSecret(keyId, secret);
+      },
+      onDeleteSecret: (keyId) async {
+        await ref.read(secureKeyStoreProvider).deleteSecret(keyId);
+      },
+    );
     _terminalBridge = TerminalBridge(
       bus: _bus,
       onListSessions: () {
@@ -172,6 +190,7 @@ class PcModeController extends Notifier<PcModeState> {
     );
 
     _wireCommandHandlers();
+    _wirePhoneToPcListeners();
 
     ref.onDispose(() {
       unawaited(_server?.dispose());
@@ -506,6 +525,355 @@ class PcModeController extends Notifier<PcModeState> {
         data: {'results': hits},
       );
     });
+
+    _dispatcher.register(RemoteActions.projectsCreate, (req) async {
+      final name = (req.params['name'] as String?) ?? '';
+      final created = await ref
+          .read(projectsControllerProvider.notifier)
+          .createProject(
+            rawName: name,
+            source: ProjectSourceType.empty,
+          );
+      return RemoteCommandAck(
+        ok: created != null,
+        commandId: req.id,
+        data: created != null ? {'project': created.toJson()} : const {},
+      );
+    });
+
+    _dispatcher.register(RemoteActions.projectsSwitch, (req) async {
+      final id = (req.params['projectId'] as String?) ?? '';
+      ref.read(projectsControllerProvider.notifier).setActiveProject(id);
+      return RemoteCommandAck(ok: true, commandId: req.id);
+    });
+
+    _dispatcher.register(RemoteActions.pcModeSetViewOnly, (req) async {
+      final global = req.params['global'] == true;
+      final sessionId = req.params['sessionId'] as String?;
+      final viewOnly = req.params['viewOnly'] == true;
+      if (global || sessionId == null || sessionId.isEmpty) {
+        setGlobalViewOnly(viewOnly);
+      } else {
+        setSessionViewOnly(sessionId, viewOnly);
+      }
+      _bus.emit(
+        channel: MirrorChannels.presence,
+        type: 'update',
+        payload: {
+          'connectedCount': _pairing.connectedCount,
+          'wifiSsid': _server?.wifiSsid ?? state.wifiInfo.ssid,
+          'globalViewOnly': _pairing.globalViewOnly,
+          'sessions': _pairing.sessions.map((s) => s.toPublicJson()).toList(),
+        },
+      );
+      return RemoteCommandAck(ok: true, commandId: req.id);
+    });
+
+    _dispatcher.register(RemoteActions.pcModeSetStopOnWifi, (req) async {
+      final enabled = req.params['enabled'] == true;
+      setStopOnWifiChange(enabled);
+      await writeSettingFromPhone('pcMode.stopOnWifiChange', enabled);
+      return RemoteCommandAck(ok: true, commandId: req.id);
+    });
+
+    _dispatcher.register(RemoteActions.pcModeRevokeSession, (req) async {
+      final sid = (req.params['sessionId'] as String?) ?? '';
+      if (sid.isNotEmpty) revokeSession(sid);
+      return RemoteCommandAck(ok: true, commandId: req.id);
+    });
+
+    _dispatcher.register(RemoteActions.pcModeRevokeAll, (req) async {
+      revokeAllSessions();
+      return RemoteCommandAck(ok: true, commandId: req.id);
+    });
+
+    _dispatcher.register(RemoteActions.pcModeRegenerateCode, (req) async {
+      regeneratePairingCode();
+      return RemoteCommandAck(
+        ok: true,
+        commandId: req.id,
+        data: {'pairingCode': _pairing.pairingCode},
+      );
+    });
+
+    _dispatcher.register(RemoteActions.pcModeStopServer, (req) async {
+      unawaited(stopServer());
+      return RemoteCommandAck(ok: true, commandId: req.id);
+    });
+
+    _dispatcher.register(RemoteActions.githubAction, (req) async {
+      final op = (req.params['op'] as String?) ?? 'refresh';
+      final gh = ref.read(githubControllerProvider.notifier);
+      if (op == 'pull') {
+        await gh.pull();
+      } else if (op == 'push') {
+        await gh.commitAndPush(overrideMessage: 'chore: sync from PC Mode');
+      } else if (op == 'refresh') {
+        await gh.refreshStatus();
+      }
+      final gs = ref.read(githubControllerProvider);
+      return RemoteCommandAck(
+        ok: true,
+        commandId: req.id,
+        data: {
+          'connectedUser': gs.connectedUser,
+          'lastMessage': gs.lastMessage,
+        },
+      );
+    });
+
+    _dispatcher.register(RemoteActions.routerUpdatePolicy, (req) async {
+      final cur = ref.read(routerV2ConfigProvider);
+      final localFirst = req.params['localFirst'] is bool
+          ? req.params['localFirst'] as bool
+          : cur.policy.localFirstWhenPcOnSameWifi;
+      ref.read(routerV2ConfigProvider.notifier).state = RouterV2Config(
+        providers: cur.providers,
+        models: cur.models,
+        roles: cur.roles,
+        taskRoutes: cur.taskRoutes,
+        policy: cur.policy.copyWith(localFirstWhenPcOnSameWifi: localFirst),
+        rotation: cur.rotation,
+        rotateOn: cur.rotateOn,
+      );
+      await writeSettingFromPhone('router.localFirst', localFirst);
+      return RemoteCommandAck(ok: true, commandId: req.id);
+    });
+
+    _dispatcher.register(RemoteActions.configSaveRaw, (req) async {
+      final raw = (req.params['content'] as String?) ?? '';
+      final res = await ref
+          .read(configControllerProvider.notifier)
+          .saveConfigFile(ConfigFileKind.config, raw);
+      return RemoteCommandAck(
+        ok: res.isValid,
+        commandId: req.id,
+        message: res.isValid ? 'Saved config.json' : 'Validation error',
+      );
+    });
+  }
+
+  Future<void> _applyAndPersistSetting(String key, dynamic value) async {
+    switch (key) {
+      case 'language':
+        final code = value?.toString() ?? 'en';
+        if (code == 'en' || code == 'bn') {
+          ref.read(localeProvider.notifier).state = Locale(code);
+        }
+        break;
+      case 'theme':
+        final mode = switch (value?.toString()) {
+          'light' => ThemeMode.light,
+          'system' => ThemeMode.system,
+          _ => ThemeMode.dark,
+        };
+        ref.read(themeModeProvider.notifier).state = mode;
+        break;
+      case 'autopilot.unattended':
+        await ref
+            .read(goalControllerProvider.notifier)
+            .toggleUnattended(value == true);
+        break;
+      case 'autopilot.maxWorkers':
+        final v = (value as num?)?.toInt();
+        if (v != null) {
+          ref.read(goalControllerProvider.notifier).updateDefaults(maxWorkers: v);
+        }
+        break;
+      case 'autopilot.maxTasks':
+        final v = (value as num?)?.toInt();
+        if (v != null) {
+          final cur = ref.read(goalControllerProvider).defaultBudget;
+          ref.read(goalControllerProvider.notifier).updateDefaults(
+            budget: GoalBudget(
+              maxTasks: v,
+              maxStepsPerTask: cur.maxStepsPerTask,
+              maxRetries: cur.maxRetries,
+              tokenBudget: cur.tokenBudget,
+              perWorkerTokenBudget: cur.perWorkerTokenBudget,
+              deadlineMinutes: cur.deadlineMinutes,
+            ),
+          );
+        }
+        break;
+      case 'router.localFirst':
+        final cur = ref.read(routerV2ConfigProvider);
+        ref.read(routerV2ConfigProvider.notifier).state = RouterV2Config(
+          providers: cur.providers,
+          models: cur.models,
+          roles: cur.roles,
+          taskRoutes: cur.taskRoutes,
+          policy: cur.policy.copyWith(
+            localFirstWhenPcOnSameWifi: value == true,
+          ),
+          rotation: cur.rotation,
+          rotateOn: cur.rotateOn,
+        );
+        break;
+      case 'pcMode.stopOnWifiChange':
+        setStopOnWifiChange(value == true);
+        break;
+      case 'pcMode.globalViewOnly':
+        setGlobalViewOnly(value == true);
+        break;
+    }
+  }
+
+  /// Writes a setting initiated from the Phone UI through `SettingsSyncService`
+  /// so connected PC browsers update live (`< 1 s`) with LWW & device attribution.
+  Future<void> writeSettingFromPhone(String key, dynamic value) async {
+    await _settingsSync.write(
+      key: key,
+      value: value,
+      deviceId: 'phone',
+      deviceLabel: 'Phone',
+    );
+  }
+
+  void _wirePhoneToPcListeners() {
+    ref.listen(chatControllerProvider, (prev, next) {
+      if (prev?.mode != next.mode) {
+        _bus.emit(
+          channel: MirrorChannels.chat,
+          type: 'mode',
+          payload: {'mode': next.mode.name},
+        );
+      }
+      if (next.messages.length > (prev?.messages.length ?? 0)) {
+        final msg = next.messages.last;
+        _bus.emit(
+          channel: MirrorChannels.chat,
+          type: 'message',
+          payload: {
+            'id': msg.id,
+            'role': msg.role.name,
+            'text': msg.text,
+          },
+        );
+      }
+    });
+
+    ref.listen(goalControllerProvider, (prev, next) {
+      if (next.activeGoal != null && next.activeGoal != prev?.activeGoal) {
+        _bus.emit(
+          channel: MirrorChannels.goal,
+          type: 'update',
+          payload: {'goal': next.activeGoal!.toJson()},
+        );
+        _bus.emit(
+          channel: MirrorChannels.approvals,
+          type: 'update',
+          payload: {
+            'items': next.activeGoal!.queues.approval
+                .map((a) => a.toJson())
+                .toList(),
+          },
+        );
+      }
+    });
+
+    ref.listen(browserControllerProvider, (prev, next) {
+      if (prev?.currentUrl != next.currentUrl ||
+          prev?.isPaused != next.isPaused ||
+          prev?.isTakeOver != next.isTakeOver ||
+          prev?.actions.length != next.actions.length ||
+          prev?.capturedApis.length != next.capturedApis.length) {
+        _browserBridge.emitState(
+          url: next.currentUrl,
+          isPaused: next.isPaused,
+          isTakeOver: next.isTakeOver,
+          actions: [
+            for (final a in next.actions.take(40))
+              {'kind': a.kind.name, 'detail': a.target},
+          ],
+          capturedApis: [
+            for (final a in next.capturedApis.take(40))
+              {'method': a.method, 'url': a.url, 'status': a.status},
+          ],
+        );
+      }
+    });
+
+    ref.listen(projectsControllerProvider, (prev, next) {
+      final pVal = next.valueOrNull;
+      if (pVal != null) {
+        _bus.emit(
+          channel: MirrorChannels.logs,
+          type: 'projects_update',
+          payload: {
+            'source': 'projects',
+            'summary': 'Active project: ${pVal.activeProject?.name ?? 'none'}',
+            'activeProjectId': pVal.activeProjectId,
+            'projects': [for (final p in pVal.projects) p.toJson()],
+          },
+        );
+      }
+    });
+  }
+
+  Map<String, dynamic> _buildLiveSnapshot() {
+    final projState = ref.read(projectsControllerProvider).valueOrNull;
+    final goalState = ref.read(goalControllerProvider);
+    final chatState = ref.read(chatControllerProvider);
+    final browserState = ref.read(browserControllerProvider);
+    final ghState = ref.read(githubControllerProvider);
+    final termState = ref.read(terminalControllerProvider);
+    final cfgState = ref.read(configControllerProvider).valueOrNull;
+    final effectiveSsid = state.wifiInfo.ssid.isNotEmpty &&
+            state.wifiInfo.ssid != '<unknown ssid>'
+        ? state.wifiInfo.ssid
+        : 'WiFi (${state.wifiInfo.ip ?? 'LAN'})';
+    return {
+      'wifiSsid': effectiveSsid,
+      'settings': _settingsSync.snapshot,
+      'maskedKeys': [for (final k in _settingsSync.maskedKeys) k.toJson()],
+      'settingsAudit': [
+        for (final e in _settingsSync.auditLog.take(50)) e.toJson(),
+      ],
+      'projects': [
+        for (final p in projState?.projects ?? const <ProjectRecord>[])
+          p.toJson(),
+      ],
+      'activeProjectId': projState?.activeProjectId,
+      'goals': [for (final g in goalState.goals) g.toJson()],
+      'activeGoal': goalState.activeGoal?.toJson(),
+      'chatMode': chatState.mode.name,
+      'chatMessages': [
+        for (final m in chatState.messages.take(50))
+          {'id': m.id, 'role': m.role.name, 'text': m.text},
+      ],
+      'terminalSessions': [
+        for (final t in termState.tabs)
+          {'id': t.id, 'title': t.title, 'recent': t.recentOutput},
+      ],
+      'browser': {
+        'url': browserState.currentUrl,
+        'isPaused': browserState.isPaused,
+        'isTakeOver': browserState.isTakeOver,
+        'actions': [
+          for (final a in browserState.actions.take(40))
+            {'kind': a.kind.name, 'detail': a.target},
+        ],
+        'capturedApis': [
+          for (final a in browserState.capturedApis.take(40))
+            {'method': a.method, 'url': a.url, 'status': a.status},
+        ],
+      },
+      'github': {
+        'connectedUser': ghState.connectedUser,
+        'repoCount': ghState.repos.length,
+        'lastMessage': ghState.lastMessage,
+        'branches': ghState.branches,
+      },
+      'pcMode': {
+        'serverUrl': state.serverUrl,
+        'wifiSsid': effectiveSsid,
+        'globalViewOnly': _pairing.globalViewOnly,
+        'stopOnWifiChange': state.config.stopOnWifiChange,
+        'sessions': [for (final s in _pairing.sessions) s.toPublicJson()],
+      },
+      'rawAppConfig': cfgState?.rawFiles[ConfigFileKind.config] ?? '',
+    };
   }
 
   Future<void> toggleServer(bool enabled) async {
@@ -540,6 +908,7 @@ class PcModeController extends Notifier<PcModeState> {
       preferredPort: state.config.port,
       maskedModelsProvider: () =>
           ref.read(modelRouterV2Provider).toMaskedSummary(),
+      snapshotStateProvider: _buildLiveSnapshot,
       logsZipProvider: (goalId) async {
         final path = await ref
             .read(goalControllerProvider.notifier)

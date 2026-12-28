@@ -3,7 +3,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:xterm/xterm.dart';
 import '../../core/performance/low_ram_profile.dart';
+import '../../engine/pc_mode/pc_mode_models.dart';
 import '../../platform/pty_channel.dart';
+import '../pc_mode/pc_mode_controller.dart';
 
 class TerminalTabSession {
   TerminalTabSession({
@@ -111,6 +113,12 @@ class TerminalController extends Notifier<TerminalState> {
           break;
         }
       }
+      try {
+        ref
+            .read(pcModeControllerProvider.notifier)
+            .terminalBridge
+            .emitOutput(ev.id, ev.data);
+      } catch (_) {}
     });
     final status = await pty.getToolchainStatus();
     if (_disposed) return;
@@ -144,6 +152,18 @@ class TerminalController extends Notifier<TerminalState> {
 
     final updated = [...state.tabs, session];
     state = state.copyWith(tabs: updated, activeTabId: id);
+    try {
+      ref.read(pcModeControllerProvider.notifier).bus.emit(
+        channel: MirrorChannels.terminal(id),
+        type: 'created',
+        payload: {
+          'sessionId': id,
+          'sessions': [
+            for (final t in updated) {'id': t.id, 'title': t.title},
+          ],
+        },
+      );
+    } catch (_) {}
 
     final spawned = await pty.createSession(id: id, cwd: cwd);
     if (!spawned) {

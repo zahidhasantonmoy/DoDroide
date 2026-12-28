@@ -10,8 +10,10 @@ import '../config/config_repository.dart';
 import '../goal/autopilot_limits_screen.dart';
 import '../pc_mode/pc_mode_screen.dart';
 import '../setup/health_check_screen.dart';
+import 'diagnostics_screen.dart';
 import 'general_settings_screen.dart';
 import 'models_keys_screen.dart';
+import 'notification_settings_screen.dart';
 import 'permissions_settings_screen.dart';
 import 'usage_screen.dart';
 
@@ -155,6 +157,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         context.go('/lock');
                       } else if (id == 'setup') {
                         context.go('/setup');
+                      } else if (id == 'hooks') {
+                        context.go('/settings/hooks');
+                      } else if (id == 'skills') {
+                        context.go('/settings/skills');
+                      } else if (id == 'memory') {
+                        context.go('/settings/memory');
                       } else {
                         setState(() => _section = id);
                       }
@@ -171,6 +179,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             'permissions' => const PermissionsSettingsScreen(embedded: true),
             'autopilot' => const AutopilotLimitsScreen(embedded: true),
             'pc-mode' => const PcModeScreen(embedded: true),
+            'notifications' => const NotificationSettingsScreen(),
+            'diagnostics' => const DiagnosticsScreen(),
             'usage' => const UsageScreen(embedded: true),
             'health' => const HealthCheckScreen(embedded: true),
             'general' => const GeneralSettingsScreen(embedded: true),

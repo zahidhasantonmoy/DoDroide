@@ -149,6 +149,11 @@ class PcModeServer {
         await _handlePairPost(req);
         return;
       }
+      if (path == '/favicon.ico') {
+        req.response.statusCode = HttpStatus.noContent;
+        await req.response.close();
+        return;
+      }
       if (path == '/styles.css' ||
           path == '/vendor/codemirror.css' ||
           path == '/vendor/xterm.css') {
@@ -221,6 +226,18 @@ class PcModeServer {
         return;
       }
 
+      if (path == '/api/settings' && req.method == 'GET') {
+        final snapshot = snapshotStateProvider?.call() ?? <String, dynamic>{};
+        await _sendJson(req, HttpStatus.ok, {
+          'ok': true,
+          'settings': snapshot['settings'] ?? const <String, dynamic>{},
+          'maskedKeys': snapshot['maskedKeys'] ?? const <dynamic>[],
+          'pcMode': snapshot['pcMode'] ?? const <String, dynamic>{},
+          'settingsAudit': snapshot['settingsAudit'] ?? const <dynamic>[],
+        });
+        return;
+      }
+
       if (path == '/api/models' && req.method == 'GET') {
         // Strictly masked read-only view — zero API keys or credentialed URLs (§2).
         final masked = maskedModelsProvider?.call() ?? const <String, dynamic>{};
@@ -256,8 +273,25 @@ class PcModeServer {
 
       if (path == '/api/files' && req.method == 'GET') {
         final dir = req.uri.queryParameters['dir'] ?? '';
-        final entries = await codeBridge.listTree(dir: dir);
-        await _sendJson(req, HttpStatus.ok, {'ok': true, 'entries': entries});
+        try {
+          final entries = await codeBridge.listTree(dir: dir);
+          await _sendJson(req, HttpStatus.ok, {
+            'ok': true,
+            'noActiveProject': false,
+            'entries': entries,
+          });
+        } on StateError catch (e) {
+          if (e.message.contains('No active project')) {
+            await _sendJson(req, HttpStatus.ok, {
+              'ok': true,
+              'noActiveProject': true,
+              'message': e.message,
+              'entries': const <dynamic>[],
+            });
+          } else {
+            rethrow;
+          }
+        }
         return;
       }
 
@@ -275,6 +309,44 @@ class PcModeServer {
           (body['content'] as String?) ?? '',
         );
         await _sendJson(req, HttpStatus.ok, {'ok': true, ...data});
+        return;
+      }
+
+      if (path.startsWith('/api/reports/') && path.endsWith('.md')) {
+        final goalId = path
+            .substring('/api/reports/'.length, path.length - 3)
+            .trim();
+        final snapshot = snapshotStateProvider?.call() ?? <String, dynamic>{};
+        final goals = (snapshot['goals'] as List?) ?? const [];
+        Map<String, dynamic>? found;
+        for (final g in goals) {
+          if (g is Map && g['id']?.toString() == goalId) {
+            found = Map<String, dynamic>.from(g);
+            break;
+          }
+        }
+        final md = StringBuffer()
+          ..writeln('# DoDroide Session Report: ${found?['goal'] ?? goalId}')
+          ..writeln()
+          ..writeln('- **Goal ID:** `$goalId`')
+          ..writeln('- **Status:** `${found?['status'] ?? 'unknown'}`')
+          ..writeln('- **Generated:** `${DateTime.now().toIso8601String()}`');
+        if (found != null && found['plan'] is List) {
+          md.writeln('\n## Plan\n');
+          for (final t in (found['plan'] as List)) {
+            if (t is Map) {
+              md.writeln('- [${t['status'] == 'done' ? 'x' : ' '}] ${t['title']} (`${t['status']}`)');
+            }
+          }
+        }
+        req.response.statusCode = HttpStatus.ok;
+        req.response.headers.contentType = ContentType('text', 'markdown', charset: 'utf-8');
+        req.response.headers.set(
+          'Content-Disposition',
+          'attachment; filename="$goalId.md"',
+        );
+        req.response.write(md.toString());
+        await req.response.close();
         return;
       }
 

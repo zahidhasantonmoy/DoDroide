@@ -6,6 +6,7 @@ import '../../core/i18n/app_localizations.dart';
 import '../../core/theme/cadence_theme.dart';
 import '../../core/theme/cadence_typography.dart';
 import '../../core/widgets/cadence_widgets.dart';
+import '../pc_mode/pc_mode_controller.dart';
 import '../setup/app_lock_controller.dart';
 
 class GeneralSettingsScreen extends ConsumerWidget {
@@ -80,8 +81,12 @@ class GeneralSettingsScreen extends ConsumerWidget {
                     ChoiceChip(
                       label: Text(label),
                       selected: themeMode == mode,
-                      onSelected: (_) =>
-                          ref.read(themeModeProvider.notifier).state = mode,
+                      onSelected: (_) {
+                        ref.read(themeModeProvider.notifier).state = mode;
+                        ref
+                            .read(pcModeControllerProvider.notifier)
+                            .writeSettingFromPhone('theme', mode.name);
+                      },
                     ),
                 ],
               ),
@@ -118,9 +123,12 @@ class GeneralSettingsScreen extends ConsumerWidget {
                     ChoiceChip(
                       label: Text(label),
                       selected: locale.languageCode == code,
-                      onSelected: (_) => ref
-                          .read(localeProvider.notifier)
-                          .state = Locale(code),
+                      onSelected: (_) {
+                        ref.read(localeProvider.notifier).state = Locale(code);
+                        ref
+                            .read(pcModeControllerProvider.notifier)
+                            .writeSettingFromPhone('language', code);
+                      },
                     ),
                 ],
               ),

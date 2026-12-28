@@ -13,7 +13,7 @@
     <div class="topbar-left">
       <div class="brand-badge small">D</div>
       <span class="brand-title">DoDroide</span>
-      <span id="status-chip" class="chip chip-success">Running</span>
+      <span id="status-chip" class="chip chip-warning">Connecting…</span>
       <span id="mode-pill" class="chip chip-neutral">Build</span>
     </div>
     <div class="topbar-right">
@@ -21,24 +21,26 @@
       <span id="presence-chip" class="chip chip-neutral">1 viewer</span>
       <button id="away-badge" class="chip chip-warning hidden" type="button">While you were away (0)</button>
       <label class="toggle-chip" title="Toggle view-only mode">
-        <input id="view-only-toggle" type="checkbox" />
+        <input id="view-only-toggle" name="view_only" type="checkbox" />
         <span data-i18n="viewOnly">View-only</span>
       </label>
       <button id="lang-toggle" class="btn-ghost" type="button">EN / বাংলা</button>
     </div>
   </header>
 
+  <div id="toast-bar" class="toast-bar hidden" role="status" aria-live="polite"></div>
+
   <div class="layout">
     <nav class="sidebar" aria-label="Web Remote sections">
-      <button class="nav-btn active" data-tab="chat">Chat</button>
-      <button class="nav-btn" data-tab="projects">Projects &amp; Goals</button>
-      <button class="nav-btn" data-tab="code">Code</button>
-      <button class="nav-btn" data-tab="terminal">Terminal</button>
-      <button class="nav-btn" data-tab="browser">Browser Agent</button>
-      <button class="nav-btn" data-tab="github">GitHub</button>
-      <button class="nav-btn" data-tab="approvals">Approvals <span id="approvals-count" class="count-pill hidden">0</span></button>
-      <button class="nav-btn" data-tab="logs">Logs</button>
-      <button class="nav-btn" data-tab="settings">Settings</button>
+      <button class="nav-btn active" data-tab="chat" data-i18n="tabChat">Chat</button>
+      <button class="nav-btn" data-tab="projects" data-i18n="tabProjects">Projects &amp; Goals</button>
+      <button class="nav-btn" data-tab="code" data-i18n="tabCode">Code</button>
+      <button class="nav-btn" data-tab="terminal" data-i18n="tabTerminal">Terminal</button>
+      <button class="nav-btn" data-tab="browser" data-i18n="tabBrowser">Browser Agent</button>
+      <button class="nav-btn" data-tab="github" data-i18n="tabGithub">GitHub</button>
+      <button class="nav-btn" data-tab="approvals"><span data-i18n="tabApprovals">Approvals</span> <span id="approvals-count" class="count-pill hidden">0</span></button>
+      <button class="nav-btn" data-tab="logs" data-i18n="tabLogs">Logs</button>
+      <button class="nav-btn" data-tab="settings" data-i18n="tabSettings">Settings</button>
     </nav>
 
     <main class="content">
@@ -48,24 +50,27 @@
         <div id="chat-messages" class="chat-feed"></div>
         <div id="inbox-chips" class="chips-row"></div>
         <form id="chat-form" class="composer">
-          <select id="mode-select" aria-label="Agent mode">
+          <select id="mode-select" name="mode" aria-label="Agent mode">
             <option value="planning">Plan</option>
             <option value="ask">Ask</option>
             <option value="build" selected>Build</option>
             <option value="goal">Goal</option>
           </select>
-          <input id="chat-input" type="text" placeholder="Ask DoDroide or type / for skills…" />
+          <input id="chat-input" name="chat_message" type="text" placeholder="Ask DoDroide or type / for skills or @ to mention…" />
           <button type="button" class="btn-ghost" id="chat-mic" title="Voice Planner / Dictation">🎤</button>
-          <button type="submit" class="btn-primary" id="chat-send">Send</button>
-          <button type="button" class="btn-ghost" id="chat-stop">Stop</button>
+          <button type="submit" class="btn-primary" id="chat-send" data-i18n="send">Send</button>
+          <button type="button" class="btn-ghost" id="chat-stop" data-i18n="stop">Stop</button>
         </form>
       </section>
 
       <!-- Projects & Goals -->
       <section id="tab-projects" class="tab-panel">
         <div class="panel-header">
-          <h2>Projects &amp; Goals</h2>
-          <button id="new-goal-btn" class="btn-primary" type="button">New goal</button>
+          <h2 data-i18n="tabProjects">Projects &amp; Goals</h2>
+          <div class="row-actions">
+            <button id="new-project-btn" class="btn-ghost" type="button">+ New project</button>
+            <button id="new-goal-btn" class="btn-primary" type="button">New goal</button>
+          </div>
         </div>
         <div id="resume-banner" class="card warning-card hidden"></div>
         <div class="grid-2">
@@ -82,15 +87,24 @@
 
       <!-- Code -->
       <section id="tab-code" class="tab-panel">
+        <div id="code-empty-banner" class="card warning-card hidden">
+          <strong>No active project open on the phone.</strong>
+          <span class="muted small"> Switch or create a project in Projects &amp; Goals to browse files.</span>
+        </div>
         <div class="code-layout">
           <aside class="file-tree-pane card">
             <div class="panel-header">
               <h3>Files</h3>
-              <label class="btn-ghost upload-label">
-                Upload
-                <input id="file-upload-input" type="file" hidden />
-              </label>
+              <div class="row-actions">
+                <button id="file-new-btn" class="btn-ghost" type="button" title="New file">+ File</button>
+                <button id="folder-new-btn" class="btn-ghost" type="button" title="New folder">+ Dir</button>
+                <label class="btn-ghost upload-label">
+                  Upload
+                  <input id="file-upload-input" name="file_upload" type="file" hidden />
+                </label>
+              </div>
             </div>
+            <input id="file-search-input" name="file_search" type="search" placeholder="Search files…" style="margin-bottom:8px;width:100%" />
             <div id="drop-zone" class="drop-zone">Drop files here to upload</div>
             <ul id="file-tree" class="file-tree"></ul>
           </aside>
@@ -98,7 +112,9 @@
             <div class="panel-header">
               <span id="editor-file-path" class="mono">No file open</span>
               <div class="row-actions">
-                <button id="code-ask-btn" class="btn-ghost" type="button">Ask agent about this file</button>
+                <button id="code-rename-btn" class="btn-ghost" type="button">Rename</button>
+                <button id="code-delete-btn" class="btn-ghost" type="button">Delete</button>
+                <button id="code-ask-btn" class="btn-ghost" type="button">Ask agent</button>
                 <button id="code-diff-btn" class="btn-ghost" type="button">Preview diff</button>
                 <button id="code-save-btn" class="btn-primary" type="button">Save</button>
               </div>
@@ -131,7 +147,8 @@
         </div>
         <div class="grid-2">
           <div class="card">
-            <img id="browser-frame" class="browser-frame" alt="Live Browser Agent view (password fields masked on phone)" />
+            <div id="browser-idle-placeholder" class="muted small">Browser Agent idle — live masked frames will appear here when active.</div>
+            <img id="browser-frame" class="browser-frame hidden" alt="Live Browser Agent view (password fields masked on phone)" />
             <div id="browser-approval-slot" class="hidden"></div>
           </div>
           <div class="card">
@@ -148,13 +165,15 @@
         <div class="panel-header">
           <h2>GitHub &amp; Pull Requests</h2>
           <div class="row-actions">
+            <button id="gh-refresh-btn" class="btn-ghost" type="button">Refresh</button>
             <button id="gh-sync-btn" class="btn-ghost" type="button">Pull</button>
             <button id="gh-push-btn" class="btn-primary" type="button">Push (guarded)</button>
           </div>
         </div>
+        <div id="gh-status-bar" class="card muted small">Not connected — configure GitHub on phone or pull/refresh.</div>
         <div class="grid-2">
           <div class="card">
-            <h3>Branches &amp; Commits</h3>
+            <h3>Branches &amp; Status</h3>
             <ul id="gh-commits" class="list small"></ul>
           </div>
           <div class="card">
@@ -167,7 +186,9 @@
       <!-- Approvals -->
       <section id="tab-approvals" class="tab-panel">
         <h2>Approvals &amp; Audit</h2>
-        <div id="approvals-list" class="stack"></div>
+        <div id="approvals-list" class="stack">
+          <div class="card muted small">No pending approvals.</div>
+        </div>
       </section>
 
       <!-- Logs -->
@@ -175,7 +196,12 @@
         <div class="panel-header">
           <h2>Logs &amp; Usage</h2>
           <div class="row-actions">
-            <input id="logs-search" type="search" placeholder="Search logs…" />
+            <select id="logs-device-filter" name="logs_device_filter" aria-label="Filter by device">
+              <option value="all">All devices</option>
+              <option value="phone">Phone</option>
+            </select>
+            <input id="logs-search" name="logs_search" type="search" placeholder="Search logs…" />
+            <button id="logs-export-md-btn" class="btn-ghost" type="button">Export .md</button>
             <button id="logs-export-btn" class="btn-primary" type="button">Export .zip</button>
           </div>
         </div>
@@ -183,45 +209,95 @@
         <div id="logs-list" class="stack logs-feed"></div>
       </section>
 
-      <!-- Settings -->
+      <!-- Settings (All 16 Phone Sections — Live Synced via SettingsWrite) -->
       <section id="tab-settings" class="tab-panel">
-        <h2>Settings</h2>
+        <div class="panel-header">
+          <h2 data-i18n="tabSettings">Settings</h2>
+          <span id="editing-presence-hint" class="muted small"></span>
+        </div>
         <div class="grid-2">
+          <!-- 1. General & Appearance -->
           <div class="card">
-            <h3>Autopilot limits</h3>
-            <label class="toggle-row">
-              <input id="setting-unattended" type="checkbox" />
-              <span>Unattended Mode</span>
+            <h3>1. General &amp; Appearance</h3>
+            <label>Theme
+              <select id="setting-theme" name="setting_theme">
+                <option value="dark">Dark</option>
+                <option value="light">Light</option>
+                <option value="system">System</option>
+              </select>
             </label>
-            <label>Max tasks <input id="setting-max-tasks" type="number" min="1" max="50" value="15" /></label>
-            <label>Max workers <input id="setting-max-workers" type="number" min="1" max="3" value="2" /></label>
-            <button id="setting-save-btn" class="btn-primary" type="button">Apply limits</button>
-          </div>
-          <div class="card">
-            <h3>Models &amp; routing (masked)</h3>
-            <p class="muted small">Raw API keys never leave the phone. Submit once to add/rotate.</p>
-            <div id="models-masked-list" class="stack"></div>
-            <div class="pair-form" style="margin-top:10px">
-              <input id="key-provider-input" type="text" placeholder="Provider (e.g. freellm, gemini)" />
-              <input id="key-secret-input" type="password" placeholder="Paste new API key (write-only)" />
-              <button id="key-rotate-btn" class="btn-primary" type="button">Add / Rotate key</button>
-            </div>
-          </div>
-          <div class="card">
-            <h3>Full Settings (Live Synced via SettingsWrite)</h3>
             <label>Language
-              <select id="setting-lang">
+              <select id="setting-lang" name="setting_lang">
                 <option value="en">English (en)</option>
                 <option value="bn">বাংলা (bn)</option>
               </select>
             </label>
-            <label class="toggle-row"><input id="setting-quiet" type="checkbox" checked /> <span>Quiet hours (23:00–07:00)</span></label>
-            <label class="toggle-row"><input id="setting-autolearn" type="checkbox" checked /> <span>Auto-learn (LEARNINGS.md)</span></label>
-            <label class="toggle-row"><input id="setting-fim" type="checkbox" /> <span>FIM ghost text autocomplete</span></label>
-            <label>Cost cap (USD) <input id="setting-cost-cap" type="number" step="0.10" min="0" value="0.50" /></label>
-            <label>Low battery % <input id="setting-battery-pct" type="number" min="5" max="50" value="15" /></label>
-            <button id="setting-sync-btn" class="btn-primary" type="button">Save &amp; Sync</button>
-            <p id="editing-presence-hint" class="muted small"></p>
+          </div>
+
+          <!-- 2. Autopilot Limits & Unattended -->
+          <div class="card">
+            <h3>2. Autopilot Limits &amp; Unattended</h3>
+            <label class="toggle-row">
+              <input id="setting-unattended" name="setting_unattended" type="checkbox" />
+              <span>Unattended Mode</span>
+            </label>
+            <label>Max tasks <input id="setting-max-tasks" name="setting_max_tasks" type="number" min="1" max="50" value="15" /></label>
+            <label>Max workers <input id="setting-max-workers" name="setting_max_workers" type="number" min="1" max="3" value="2" /></label>
+            <label>Risk threshold <input id="setting-risk" name="setting_risk" type="number" min="0" max="100" value="40" /></label>
+          </div>
+
+          <!-- 3. Power & Battery + DiffGate + Cost Guardrail -->
+          <div class="card">
+            <h3>3. Power, DiffGate &amp; Cost</h3>
+            <label>Low battery % <input id="setting-battery-pct" name="setting_battery_pct" type="number" min="5" max="50" value="15" /></label>
+            <label class="toggle-row"><input id="setting-charge-resume" name="setting_charge_resume" type="checkbox" checked /> <span>Auto-resume on charge</span></label>
+            <label>DiffGate line threshold <input id="setting-diff-lines" name="setting_diff_lines" type="number" min="20" max="2000" value="200" /></label>
+            <label>Cost cap / goal (USD) <input id="setting-cost-cap" name="setting_cost_cap" type="number" step="0.10" min="0" value="0.50" /></label>
+            <label>Daily cap (USD) <input id="setting-daily-cap" name="setting_daily_cap" type="number" step="0.50" min="0" value="2.00" /></label>
+          </div>
+
+          <!-- 4. Notifications, Voice, Memory & Editor -->
+          <div class="card">
+            <h3>4. Notifications, Voice, Memory &amp; Editor</h3>
+            <label class="toggle-row"><input id="setting-quiet" name="setting_quiet" type="checkbox" checked /> <span>Quiet hours (23:00–07:00)</span></label>
+            <label class="toggle-row"><input id="setting-tts" name="setting_tts" type="checkbox" checked /> <span>Voice TTS enabled</span></label>
+            <label class="toggle-row"><input id="setting-autolearn" name="setting_autolearn" type="checkbox" checked /> <span>Auto-learn (LEARNINGS.md)</span></label>
+            <label class="toggle-row"><input id="setting-fim" name="setting_fim" type="checkbox" /> <span>FIM ghost text autocomplete</span></label>
+            <label class="toggle-row"><input id="setting-local-first" name="setting_local_first" type="checkbox" checked /> <span>Router local-first on WiFi</span></label>
+            <button id="setting-sync-btn" class="btn-primary" type="button" style="margin-top:8px">Save &amp; Sync All</button>
+          </div>
+
+          <!-- 5. Models & Routing v2 (Masked Write-Only Keys) -->
+          <div class="card">
+            <h3>5. Models &amp; Routing v2 (Masked)</h3>
+            <p class="muted small">Raw API keys never leave the phone. Submit once to add/rotate.</p>
+            <div id="models-masked-list" class="stack"></div>
+            <form id="key-rotate-form" class="pair-form" style="margin-top:10px" autocomplete="off">
+              <input id="key-provider-input" name="key_provider" type="text" placeholder="Provider (e.g. freellm, gemini)" />
+              <input id="key-secret-input" name="key_secret" type="password" placeholder="Paste new API key (write-only)" />
+              <button id="key-rotate-btn" class="btn-primary" type="submit">Add / Rotate key</button>
+            </form>
+          </div>
+
+          <!-- 6. PC Mode Sessions & Self-Settings -->
+          <div class="card">
+            <h3>6. PC Mode (Web Remote)</h3>
+            <label class="toggle-row"><input id="setting-stop-wifi" name="setting_stop_wifi" type="checkbox" checked /> <span>Stop when WiFi changes</span></label>
+            <div class="row-actions" style="margin:8px 0">
+              <button id="pc-regen-btn" class="btn-ghost" type="button">New pairing code</button>
+              <button id="pc-revoke-all-btn" class="btn-ghost" type="button">Revoke all</button>
+              <button id="pc-stop-btn" class="btn-ghost" type="button">Stop server</button>
+            </div>
+            <ul id="pc-sessions-list" class="list small"></ul>
+          </div>
+
+          <!-- 7. Raw Config Editor (config.json) -->
+          <div class="card" style="grid-column: 1 / -1;">
+            <div class="panel-header">
+              <h3>7. Config Editor (config.json)</h3>
+              <button id="config-save-btn" class="btn-primary" type="button">Save config.json</button>
+            </div>
+            <textarea id="config-raw-editor" name="config_raw" rows="6" style="width:100%;font-family:monospace;background:#090C10;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:8px"></textarea>
           </div>
         </div>
       </section>

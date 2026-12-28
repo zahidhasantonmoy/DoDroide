@@ -11,12 +11,24 @@
   let activeFilePath = null;
   let activeTerminalId = null;
   let terminalSessions = [];
+  let projectsCache = [];
+  let activeProjectId = null;
+  let goalsCache = [];
   let ws = null;
   let editor = null;
   let term = null;
   let allLogs = [];
 
   const $ = (id) => document.getElementById(id);
+
+  function showToast(msg) {
+    const bar = $('toast-bar');
+    if (!bar) return;
+    bar.textContent = msg;
+    bar.classList.remove('hidden');
+    clearTimeout(bar._t);
+    bar._t = setTimeout(() => bar.classList.add('hidden'), 3500);
+  }
 
   function authHeaders() {
     return {
@@ -45,7 +57,9 @@
       headers: authHeaders(),
       body: JSON.stringify({ action, params: params || {} }),
     });
-    return res.json();
+    const data = await res.json();
+    if (!res.ok && data.message) showToast(data.message);
+    return data;
   }
 
   function applyI18n() {
@@ -64,17 +78,29 @@
       p.classList.toggle('active', p.id === 'tab-' + tab);
     });
     if (tab === 'code') loadFiles('');
-    if (tab === 'settings') loadMaskedModels();
+    if (tab === 'settings') {
+      loadMaskedModels();
+      hydrateSettings();
+    }
   }
 
   document.querySelectorAll('.nav-btn').forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
 
-  $('lang-toggle').addEventListener('click', () => {
+  $('lang-toggle').addEventListener('click', async () => {
     lang = lang === 'en' ? 'bn' : 'en';
     localStorage.setItem('dodroide_lang', lang);
+    if ($('setting-lang')) $('setting-lang').value = lang;
     applyI18n();
+    await sendCommand('settings.write', { key: 'language', value: lang });
+    showToast('Language synced → ' + lang);
+  });
+
+  $('view-only-toggle').addEventListener('change', async (e) => {
+    const enabled = !!e.target.checked;
+    await sendCommand('pc_mode.set_view_only', { global: true, viewOnly: enabled });
+    showToast(enabled ? 'View-only enabled (commands blocked)' : 'Interactive mode enabled');
   });
 
   $('chat-form').addEventListener('submit', async (e) => {
@@ -95,17 +121,69 @@
 
   $('mode-select').addEventListener('change', (e) => {
     const mode = e.target.value;
-    $('mode-pill').textContent = mode;
+    const label = mode.charAt(0).toUpperCase() + mode.slice(1);
+    $('mode-pill').textContent = label;
     $('mode-pill').className = mode === 'goal' ? 'chip chip-goal' : 'chip chip-neutral';
     $('chat-input').placeholder =
-      mode === 'goal' ? 'Describe your goal…' : 'Ask DoDroide or type / for skills…';
+      mode === 'goal' ? 'Describe your goal…' : 'Ask DoDroide or type / for skills or @ to mention…';
     sendCommand('mode.set', { mode });
   });
 
   $('chat-stop').addEventListener('click', () => sendCommand('chat.stop', {}));
+  $('chat-mic').addEventListener('click', () => {
+    showToast('Voice dictation: speak into phone mic or send a text goal here.');
+  });
+
+  $('new-project-btn').addEventListener('click', async () => {
+    const name = prompt('New project name (lowercase letters, digits, hyphens):');
+    if (name && name.trim()) {
+      await sendCommand('projects.create', { name: name.trim() });
+      showToast('Creating project ' + name.trim());
+    }
+  });
+
   $('new-goal-btn').addEventListener('click', () => {
     const goal = prompt('Describe your goal:');
     if (goal && goal.trim()) sendCommand('goal.start', { goal: goal.trim() });
+  });
+
+  $('file-new-btn').addEventListener('click', async () => {
+    const path = prompt('New file path (relative to project):');
+    if (path && path.trim()) {
+      await sendCommand('file.create', { path: path.trim(), isDir: false, content: '' });
+      setTimeout(() => loadFiles(''), 300);
+    }
+  });
+
+  $('folder-new-btn').addEventListener('click', async () => {
+    const path = prompt('New folder path:');
+    if (path && path.trim()) {
+      await sendCommand('file.create', { path: path.trim(), isDir: true });
+      setTimeout(() => loadFiles(''), 300);
+    }
+  });
+
+  $('code-rename-btn').addEventListener('click', async () => {
+    if (!activeFilePath) return;
+    const next = prompt('Rename to:', activeFilePath);
+    if (next && next.trim() && next !== activeFilePath) {
+      await sendCommand('file.rename', { oldPath: activeFilePath, newPath: next.trim() });
+      activeFilePath = next.trim();
+      $('editor-file-path').textContent = activeFilePath;
+      setTimeout(() => loadFiles(''), 300);
+    }
+  });
+
+  $('code-delete-btn').addEventListener('click', async () => {
+    if (!activeFilePath) return;
+    const confirmWord = prompt('Type DELETE to delete ' + activeFilePath);
+    if (confirmWord === 'DELETE') {
+      await sendCommand('file.delete', { path: activeFilePath });
+      activeFilePath = null;
+      $('editor-file-path').textContent = 'No file open';
+      editor && editor.setValue('');
+      setTimeout(() => loadFiles(''), 300);
+    }
   });
 
   $('code-diff-btn').addEventListener('click', async () => {
@@ -124,6 +202,7 @@
   $('code-save-btn').addEventListener('click', async () => {
     if (!activeFilePath || !editor) return;
     await sendCommand('file.save', { path: activeFilePath, content: editor.getValue() });
+    showToast('Saved ' + activeFilePath);
   });
 
   $('code-ask-btn').addEventListener('click', () => {
@@ -162,52 +241,197 @@
   $('browser-takeover-btn').addEventListener('click', () => sendCommand('browser.take_over', {}));
   $('browser-stop-btn').addEventListener('click', () => sendCommand('browser.stop', {}));
   $('browser-export-btn').addEventListener('click', () => sendCommand('browser.export_apis', {}));
+
+  $('gh-refresh-btn').addEventListener('click', () => sendCommand('github.action', { op: 'refresh' }));
+  $('gh-sync-btn').addEventListener('click', () => sendCommand('github.action', { op: 'pull' }));
+  $('gh-push-btn').addEventListener('click', () => sendCommand('github.action', { op: 'push' }));
+
   $('logs-search').addEventListener('input', renderLogs);
+  $('logs-device-filter').addEventListener('change', renderLogs);
+  $('logs-export-md-btn').addEventListener('click', () => {
+    if (!activeGoal) { showToast('No active goal to export.'); return; }
+    window.open('/api/reports/' + encodeURIComponent(activeGoal.id) + '.md?token=' + encodeURIComponent(token));
+  });
   $('logs-export-btn').addEventListener('click', () => {
-    if (!activeGoal) return;
+    if (!activeGoal) { showToast('No active goal to export.'); return; }
     window.open('/api/logs/' + encodeURIComponent(activeGoal.id) + '/export.zip?token=' + encodeURIComponent(token));
   });
 
-  $('setting-save-btn').addEventListener('click', () => {
-    sendCommand('goal.unattended', { enabled: $('setting-unattended').checked });
-    sendCommand('goal.limits', {
-      maxTasks: Number($('setting-max-tasks').value || 15),
-      maxWorkers: Number($('setting-max-workers').value || 2),
-    });
+  $('key-rotate-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const provider = ($('key-provider-input').value || 'custom').trim();
+    const secret = ($('key-secret-input').value || '').trim();
+    if (!secret) return;
+    $('key-secret-input').value = '';
+    await sendCommand('keys.add', { provider, secret });
+    showToast('Key added/rotated securely (write-only) for ' + provider);
   });
 
-  if ($('key-rotate-btn')) {
-    $('key-rotate-btn').addEventListener('click', async () => {
-      const provider = ($('key-provider-input').value || 'custom').trim();
-      const secret = ($('key-secret-input').value || '').trim();
-      if (!secret) return;
-      $('key-secret-input').value = '';
-      await sendCommand('keys.add', { provider, secret });
-    });
-  }
+  $('setting-sync-btn').addEventListener('click', async () => {
+    const writes = [
+      ['theme', $('setting-theme').value],
+      ['language', $('setting-lang').value],
+      ['autopilot.unattended', $('setting-unattended').checked],
+      ['autopilot.maxTasks', Number($('setting-max-tasks').value || 15)],
+      ['autopilot.maxWorkers', Number($('setting-max-workers').value || 2)],
+      ['autopilot.riskThreshold', Number($('setting-risk').value || 40)],
+      ['power.lowBatteryPct', Number($('setting-battery-pct').value || 15)],
+      ['power.autoResumeOnCharge', $('setting-charge-resume').checked],
+      ['diffgate.autopilotLineThreshold', Number($('setting-diff-lines').value || 200)],
+      ['cost.perGoalCapUsd', Number($('setting-cost-cap').value || 0.5)],
+      ['cost.dailyCapUsd', Number($('setting-daily-cap').value || 2.0)],
+      ['notifications.quietHoursEnabled', $('setting-quiet').checked],
+      ['voice.ttsEnabled', $('setting-tts').checked],
+      ['memory.autoLearn', $('setting-autolearn').checked],
+      ['editor.fimEnabled', $('setting-fim').checked],
+      ['router.localFirst', $('setting-local-first').checked],
+    ];
+    for (const [k, v] of writes) {
+      await sendCommand('settings.write', { key: k, value: v });
+    }
+    showToast('All settings saved & synced to phone');
+  });
 
-  if ($('setting-sync-btn')) {
-    $('setting-sync-btn').addEventListener('click', async () => {
-      await sendCommand('settings.write', { key: 'language', value: $('setting-lang').value });
-      await sendCommand('settings.write', { key: 'notifications.quietHoursEnabled', value: $('setting-quiet').checked });
-      await sendCommand('settings.write', { key: 'memory.autoLearn', value: $('setting-autolearn').checked });
-      await sendCommand('settings.write', { key: 'editor.fimEnabled', value: $('setting-fim').checked });
-      await sendCommand('settings.write', { key: 'cost.perGoalCapUsd', value: Number($('setting-cost-cap').value || 0.5) });
-      await sendCommand('settings.write', { key: 'power.lowBatteryPct', value: Number($('setting-battery-pct').value || 15) });
-    });
-  }
+  $('setting-stop-wifi').addEventListener('change', (e) => {
+    sendCommand('pc_mode.set_stop_on_wifi', { enabled: !!e.target.checked });
+  });
+  $('pc-regen-btn').addEventListener('click', () => {
+    sendCommand('pc_mode.regenerate_code', {});
+    showToast('New pairing code generated on phone');
+  });
+  $('pc-revoke-all-btn').addEventListener('click', () => {
+    sendCommand('pc_mode.revoke_all', {});
+  });
+  $('pc-stop-btn').addEventListener('click', () => {
+    sendCommand('pc_mode.stop_server', {});
+  });
+  $('config-save-btn').addEventListener('click', () => {
+    sendCommand('config.save_raw', { content: $('config-raw-editor').value });
+    showToast('Saving config.json to phone');
+  });
 
   $('away-badge').addEventListener('click', () => $('away-drawer').classList.toggle('hidden'));
   $('away-close').addEventListener('click', () => $('away-drawer').classList.add('hidden'));
 
+  function renderTerminalTabs() {
+    const host = $('terminal-tabs');
+    if (!host) return;
+    host.innerHTML = '';
+    terminalSessions.forEach((s) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = s.id === activeTerminalId ? 'btn-primary' : 'btn-ghost';
+      btn.textContent = s.title || s.id;
+      btn.onclick = () => {
+        activeTerminalId = s.id;
+        renderTerminalTabs();
+      };
+      host.appendChild(btn);
+    });
+  }
+
+  function renderProjectsAndGoals() {
+    const pList = $('projects-list');
+    pList.innerHTML = '';
+    if (projectsCache.length === 0) {
+      pList.innerHTML = '<li class="muted small">No projects yet on phone.</li>';
+    } else {
+      projectsCache.forEach((p) => {
+        const li = document.createElement('li');
+        li.textContent = (p.id === activeProjectId ? '● ' : '') + p.name + ' (' + (p.branch || 'main') + ')';
+        li.style.cursor = 'pointer';
+        li.onclick = () => {
+          sendCommand('projects.switch', { projectId: p.id });
+          activeProjectId = p.id;
+          renderProjectsAndGoals();
+          showToast('Switched to project ' + p.name);
+        };
+        pList.appendChild(li);
+      });
+    }
+    const gList = $('goals-list');
+    gList.innerHTML = '';
+    if (goalsCache.length === 0) {
+      gList.innerHTML = '<li class="muted small">No goals yet.</li>';
+    } else {
+      goalsCache.forEach((g) => {
+        const li = document.createElement('li');
+        li.textContent = `${g.goal || g.id} · ${g.status || ''}`;
+        gList.appendChild(li);
+      });
+    }
+  }
+
+  function applySettingsToDom(s) {
+    if (!s) return;
+    if (s.theme && $('setting-theme')) $('setting-theme').value = s.theme;
+    if (s.language && $('setting-lang')) {
+      $('setting-lang').value = s.language;
+      lang = s.language;
+      applyI18n();
+    }
+    if (s['autopilot.unattended'] !== undefined) $('setting-unattended').checked = !!s['autopilot.unattended'];
+    if (s['autopilot.maxTasks'] !== undefined) $('setting-max-tasks').value = s['autopilot.maxTasks'];
+    if (s['autopilot.maxWorkers'] !== undefined) $('setting-max-workers').value = s['autopilot.maxWorkers'];
+    if (s['autopilot.riskThreshold'] !== undefined) $('setting-risk').value = s['autopilot.riskThreshold'];
+    if (s['power.lowBatteryPct'] !== undefined) $('setting-battery-pct').value = s['power.lowBatteryPct'];
+    if (s['power.autoResumeOnCharge'] !== undefined) $('setting-charge-resume').checked = !!s['power.autoResumeOnCharge'];
+    if (s['diffgate.autopilotLineThreshold'] !== undefined) $('setting-diff-lines').value = s['diffgate.autopilotLineThreshold'];
+    if (s['cost.perGoalCapUsd'] !== undefined) $('setting-cost-cap').value = s['cost.perGoalCapUsd'];
+    if (s['cost.dailyCapUsd'] !== undefined) $('setting-daily-cap').value = s['cost.dailyCapUsd'];
+    if (s['notifications.quietHoursEnabled'] !== undefined) $('setting-quiet').checked = !!s['notifications.quietHoursEnabled'];
+    if (s['voice.ttsEnabled'] !== undefined) $('setting-tts').checked = !!s['voice.ttsEnabled'];
+    if (s['memory.autoLearn'] !== undefined) $('setting-autolearn').checked = !!s['memory.autoLearn'];
+    if (s['editor.fimEnabled'] !== undefined) $('setting-fim').checked = !!s['editor.fimEnabled'];
+    if (s['router.localFirst'] !== undefined) $('setting-local-first').checked = !!s['router.localFirst'];
+    if (s['pcMode.stopOnWifiChange'] !== undefined) $('setting-stop-wifi').checked = !!s['pcMode.stopOnWifiChange'];
+  }
+
+  async function hydrateSettings() {
+    try {
+      const data = await apiGet('/api/settings');
+      applySettingsToDom(data.settings);
+      if (data.pcMode && Array.isArray(data.pcMode.sessions)) {
+        const sList = $('pc-sessions-list');
+        sList.innerHTML = '';
+        data.pcMode.sessions.forEach((sess) => {
+          const li = document.createElement('li');
+          li.textContent = `${sess.deviceLabel || sess.id} · ${sess.connected ? 'online' : 'offline'}`;
+          sList.appendChild(li);
+        });
+      }
+      if (Array.isArray(data.settingsAudit)) {
+        data.settingsAudit.forEach((e) => {
+          if (!allLogs.find((x) => x.ts === e.ts && x.key === e.key)) allLogs.push(e);
+        });
+        renderLogs();
+      }
+    } catch (_) {}
+  }
+
   async function loadFiles(dir) {
     try {
       const data = await apiGet('/api/files?dir=' + encodeURIComponent(dir || ''));
+      const banner = $('code-empty-banner');
+      if (data.noActiveProject) {
+        banner.classList.remove('hidden');
+        $('file-tree').innerHTML = '';
+        return;
+      }
+      banner.classList.add('hidden');
       const list = $('file-tree');
       list.innerHTML = '';
+      if (dir) {
+        const up = document.createElement('li');
+        up.textContent = '📁 ..';
+        up.style.cursor = 'pointer';
+        up.onclick = () => loadFiles(dir.split('/').slice(0, -1).join('/'));
+        list.appendChild(up);
+      }
       (data.entries || []).forEach((item) => {
         const li = document.createElement('li');
         li.textContent = (item.isDir ? '📁 ' : '📄 ') + item.path;
+        li.style.cursor = 'pointer';
         li.addEventListener('click', async () => {
           if (item.isDir) {
             loadFiles(item.path);
@@ -288,6 +512,10 @@
     badge.classList.toggle('hidden', pending.length === 0);
     const host = $('approvals-list');
     host.innerHTML = '';
+    if (pending.length === 0) {
+      host.innerHTML = '<div class="card muted small">No pending approvals.</div>';
+      return;
+    }
     pending.forEach((a) => {
       const card = document.createElement('div');
       card.className = 'card';
@@ -311,16 +539,21 @@
 
   function renderLogs() {
     const q = ($('logs-search').value || '').toLowerCase();
+    const dev = $('logs-device-filter').value;
     const host = $('logs-list');
     host.innerHTML = '';
     allLogs
-      .filter((l) => !q || JSON.stringify(l).toLowerCase().includes(q))
+      .filter((l) => {
+        if (dev && dev !== 'all' && l.device_id && l.device_id !== dev) return false;
+        return !q || JSON.stringify(l).toLowerCase().includes(q);
+      })
       .slice(-150)
       .reverse()
       .forEach((l) => {
         const el = document.createElement('div');
         el.className = 'log-row';
-        el.textContent = `[${l.source || 'log'}] ${l.summary || l.type || ''}`;
+        const who = l.device_label ? `[${l.device_label}] ` : '';
+        el.textContent = `${who}[${l.source || l.type || 'log'}] ${l.summary || (l.key ? l.key + ' → ' + l.new : '')}`;
         host.appendChild(el);
       });
   }
@@ -335,38 +568,79 @@
     }
     const ch = ev.channel || '';
     const p = ev.payload || {};
-    if (ch === 'chat') appendChat(p);
-    else if (ch === 'goal') renderGoal(p.goal || p);
+    if (ch === 'chat') {
+      if (ev.type === 'mode' && p.mode) {
+        $('mode-pill').textContent = p.mode.charAt(0).toUpperCase() + p.mode.slice(1);
+      } else {
+        appendChat(p);
+      }
+    } else if (ch === 'goal') renderGoal(p.goal || p);
     else if (ch === 'approvals') renderApprovals(p.items || []);
     else if (ch === 'presence') {
       $('presence-chip').textContent = (p.connectedCount || 1) + ' viewer(s)';
       if (p.wifiSsid) $('wifi-chip').textContent = p.wifiSsid;
+      if (p.globalViewOnly !== undefined) $('view-only-toggle').checked = !!p.globalViewOnly;
     } else if (ch === 'browser') {
       if (p.url) $('browser-url').textContent = p.url;
-      if (p.dataUrl) $('browser-frame').src = p.dataUrl;
+      if (p.dataUrl) {
+        $('browser-frame').src = p.dataUrl;
+        $('browser-frame').classList.remove('hidden');
+        $('browser-idle-placeholder').classList.add('hidden');
+      }
+      if (Array.isArray(p.actions)) {
+        const ul = $('browser-actions');
+        ul.innerHTML = '';
+        p.actions.forEach((a) => {
+          const li = document.createElement('li');
+          li.textContent = `${a.kind}: ${a.detail || ''}`;
+          ul.appendChild(li);
+        });
+      }
+      if (Array.isArray(p.capturedApis)) {
+        const ul = $('browser-apis');
+        ul.innerHTML = '';
+        p.capturedApis.forEach((a) => {
+          const li = document.createElement('li');
+          li.textContent = `${a.method} ${a.url} (${a.status || ''})`;
+          ul.appendChild(li);
+        });
+      }
     } else if (ch === 'settings') {
       if (ev.type === 'settings_changed') {
-        if (p.key === 'language' && (p.new === 'en' || p.new === 'bn')) {
-          lang = p.new;
-          applyI18n();
-        }
+        const obj = {};
+        obj[p.key] = p.new;
+        applySettingsToDom(obj);
         if (p.lwwToast) {
-          const hint = $('editing-presence-hint');
-          if (hint) hint.textContent = p.lwwToast;
+          showToast(p.lwwToast);
+          $('editing-presence-hint').textContent = p.lwwToast;
         }
       } else if (ev.type === 'editing_presence') {
-        const hint = $('editing-presence-hint');
-        if (hint && (p.editors || []).length > 0) {
-          hint.textContent = 'Also editing on: ' + p.editors.join(', ');
+        if ((p.editors || []).length > 0) {
+          $('editing-presence-hint').textContent = 'Also editing on: ' + p.editors.join(', ');
         }
       } else if (ev.type === 'keys_changed') {
         loadMaskedModels();
       }
     } else if (ch === 'logs') {
       allLogs.push(p);
+      if (p.projects) {
+        projectsCache = p.projects;
+        activeProjectId = p.activeProjectId || activeProjectId;
+        renderProjectsAndGoals();
+      }
       renderLogs();
-    } else if (ch.startsWith('terminal:') && term) {
-      if (ev.type === 'output' && p.data) {
+    } else if (ch.startsWith('terminal:')) {
+      if (ev.type === 'created' && Array.isArray(p.sessions)) {
+        terminalSessions = p.sessions;
+        if (!activeTerminalId) activeTerminalId = p.sessionId;
+        renderTerminalTabs();
+      } else if (ev.type === 'closed' && Array.isArray(p.sessions)) {
+        terminalSessions = p.sessions;
+        if (activeTerminalId === p.sessionId) {
+          activeTerminalId = terminalSessions[0] ? terminalSessions[0].id : null;
+        }
+        renderTerminalTabs();
+      } else if (ev.type === 'output' && p.data && term) {
         if (!activeTerminalId) activeTerminalId = p.sessionId;
         if (p.sessionId === activeTerminalId) term.write(p.data);
       }
@@ -376,6 +650,14 @@
   function connectWs() {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(token)}&last_seen_seq=${lastSeenSeq}`);
+    ws.onopen = () => {
+      $('status-chip').textContent = 'Connected';
+      $('status-chip').className = 'chip chip-success';
+    };
+    ws.onerror = () => {
+      $('status-chip').textContent = 'Error';
+      $('status-chip').className = 'chip chip-warning';
+    };
     ws.onmessage = (msg) => {
       try {
         const data = JSON.parse(msg.data);
@@ -396,10 +678,16 @@
           (data.backfill || []).forEach(handleEvent);
         } else if (data.type === 'event' && data.event) {
           handleEvent(data.event);
+        } else if (data.type === 'command_ack' && !data.ok && data.message) {
+          showToast(data.message);
         }
       } catch (_) {}
     };
-    ws.onclose = () => setTimeout(connectWs, 2500);
+    ws.onclose = () => {
+      $('status-chip').textContent = 'Reconnecting…';
+      $('status-chip').className = 'chip chip-warning';
+      setTimeout(connectWs, 2500);
+    };
   }
 
   editor = new window.OfflineCodeEditor($('codemirror-host'));
@@ -410,11 +698,33 @@
 
   apiGet('/api/state')
     .then((state) => {
-      $('wifi-chip').textContent = state.wifiSsid || 'WiFi';
+      const snap = state.snapshot || {};
+      $('wifi-chip').textContent = snap.wifiSsid || state.wifiSsid || 'WiFi';
       $('presence-chip').textContent = (state.connectedCount || 1) + ' viewer(s)';
       $('view-only-toggle').checked = !!state.effectiveViewOnly;
-      terminalSessions = state.terminalSessions || [];
-      if (terminalSessions.length > 0) activeTerminalId = terminalSessions[0].id;
+      terminalSessions = snap.terminalSessions || state.terminalSessions || [];
+      if (terminalSessions.length > 0) {
+        activeTerminalId = terminalSessions[0].id;
+        if (terminalSessions[0].recent && term) term.write(terminalSessions[0].recent);
+      }
+      renderTerminalTabs();
+      projectsCache = snap.projects || [];
+      activeProjectId = snap.activeProjectId || null;
+      goalsCache = snap.goals || [];
+      renderProjectsAndGoals();
+      if (snap.activeGoal) renderGoal(snap.activeGoal);
+      if (snap.settings) applySettingsToDom(snap.settings);
+      if (snap.rawAppConfig && $('config-raw-editor')) $('config-raw-editor').value = snap.rawAppConfig;
+      if (snap.github) {
+        $('gh-status-bar').textContent = snap.github.connectedUser
+          ? `Connected as @${snap.github.connectedUser} · ${snap.github.repoCount || 0} repos`
+          : (snap.github.lastMessage || 'Not connected — configure GitHub on phone.');
+      }
+      if (Array.isArray(snap.chatMessages)) snap.chatMessages.forEach(appendChat);
+      if (Array.isArray(snap.settingsAudit)) {
+        snap.settingsAudit.forEach((e) => allLogs.push(e));
+        renderLogs();
+      }
       applyI18n();
       connectWs();
     })
