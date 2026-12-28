@@ -7,6 +7,7 @@ import '../../core/i18n/app_localizations.dart';
 import '../../core/security/secure_key_store.dart';
 import '../../core/theme/cadence_theme.dart';
 import '../../engine/agent_mode.dart';
+import '../../engine/api_warmup_service.dart';
 import '../../engine/goal/goal_models.dart';
 import '../../engine/pc_mode/browser_bridge.dart';
 import '../../engine/pc_mode/code_bridge.dart';
@@ -640,6 +641,17 @@ class PcModeController extends Notifier<PcModeState> {
       return RemoteCommandAck(ok: true, commandId: req.id);
     });
 
+    _dispatcher.register(RemoteActions.apiRecheck, (req) async {
+      final res = await ref
+          .read(apiWarmupControllerProvider.notifier)
+          .recheckAll();
+      return RemoteCommandAck(
+        ok: true,
+        commandId: req.id,
+        data: res.toMaskedJson(),
+      );
+    });
+
     _dispatcher.register(RemoteActions.configSaveRaw, (req) async {
       final raw = (req.params['content'] as String?) ?? '';
       final res = await ref
@@ -809,6 +821,21 @@ class PcModeController extends Notifier<PcModeState> {
         );
       }
     });
+
+    ref.listen(apiWarmupControllerProvider, (prev, next) {
+      _bus.emit(
+        channel: MirrorChannels.logs,
+        type: 'warmup_update',
+        payload: {
+          'source': 'warmup',
+          'summary': next.isRunning
+              ? 'Probing API endpoints…'
+              : 'APIs healthy: ${next.healthyCount}/${next.totalCount}'
+                  '${next.fastestLatencyMs != null ? ' (${next.fastestLatencyMs}ms)' : ''}',
+          'warmup': next.toMaskedJson(),
+        },
+      );
+    });
   }
 
   Map<String, dynamic> _buildLiveSnapshot() {
@@ -873,6 +900,7 @@ class PcModeController extends Notifier<PcModeState> {
         'sessions': [for (final s in _pairing.sessions) s.toPublicJson()],
       },
       'rawAppConfig': cfgState?.rawFiles[ConfigFileKind.config] ?? '',
+      'warmup': ref.read(apiWarmupControllerProvider).toMaskedJson(),
     };
   }
 

@@ -6,6 +6,7 @@ import 'app.dart';
 import 'core/errors/app_error.dart';
 import 'core/errors/error_alert_center.dart';
 import 'core/logging/crash_reporter.dart';
+import 'engine/api_warmup_service.dart';
 import 'features/projects/projects_home_screen.dart';
 
 Future<void> main() async {
@@ -60,6 +61,9 @@ Future<void> main() async {
           container: container,
           child: const DoDroideApp(),
         ),
+      );
+      unawaited(
+        container.read(apiWarmupControllerProvider.notifier).warmupIfNeeded(),
       );
     },
     (error, stack) {

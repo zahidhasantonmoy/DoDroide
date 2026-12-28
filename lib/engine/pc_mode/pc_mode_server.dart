@@ -90,6 +90,7 @@ class PcModeServer {
     final targetPort = overridePort ?? preferredPort;
     final addr = InternetAddress(bindIp);
     _server = await HttpServer.bind(addr, targetPort, shared: false);
+    _server!.autoCompress = true;
     _boundIp = bindIp;
     _boundPort = _server!.port;
     unawaited(_serveLoop(_server!));

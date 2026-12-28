@@ -72,6 +72,7 @@ class RemoteActions {
   static const String memoryDelete = 'memory.delete';
   static const String routerUpdatePolicy = 'router.update_policy';
   static const String routerUpdateRoute = 'router.update_route';
+  static const String apiRecheck = 'api.recheck';
 
   static const Set<String> all = {
     chatSend,
@@ -140,6 +141,7 @@ class RemoteActions {
     memoryDelete,
     routerUpdatePolicy,
     routerUpdateRoute,
+    apiRecheck,
   };
 
   /// Actions that are strictly read-only and permitted even in view-only mode.

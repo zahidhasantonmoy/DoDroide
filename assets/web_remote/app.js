@@ -169,6 +169,12 @@
   });
 
   $('chat-stop').addEventListener('click', () => sendCommand('chat.stop', {}));
+  if ($('api-health-pill')) {
+    $('api-health-pill').addEventListener('click', () => {
+      sendCommand('api.recheck', {});
+      showToast('Re-checking all configured APIs on phone…', 'sync');
+    });
+  }
   $('chat-mic').addEventListener('click', () => {
     showToast('Voice dictation: speak into phone mic or send a text goal here.');
   });
@@ -534,12 +540,74 @@
       .join('');
   }
 
+  function updateWarmupPill(w) {
+    const pill = $('api-health-pill');
+    const lbl = $('api-health-label');
+    if (!pill || !lbl || !w) return;
+    if (w.isRunning) {
+      pill.className = 'chip chip-warning';
+      lbl.textContent = 'APIs: probing…';
+      return;
+    }
+    const ok = w.healthyCount || 0;
+    const total = w.totalCount || 0;
+    const ms = w.fastestLatencyMs != null ? ` · ${w.fastestLatencyMs}ms` : '';
+    if (total === 0) {
+      pill.className = 'chip chip-neutral';
+      lbl.textContent = 'APIs: idle';
+    } else if (ok > 0) {
+      pill.className = 'chip chip-success';
+      lbl.textContent = `APIs: ${ok}/${total} OK${ms}`;
+    } else {
+      pill.className = 'chip chip-error';
+      lbl.textContent = `APIs: 0/${total} OK`;
+    }
+  }
+
+  function renderRichText(target, rawText) {
+    const text = String(rawText || '');
+    const parts = text.split(/(```[\s\S]*?```)/g);
+    parts.forEach((part) => {
+      if (part.startsWith('```') && part.endsWith('```')) {
+        const inner = part.slice(3, -3).replace(/^[a-zA-Z0-9_-]*\n/, '');
+        const pre = document.createElement('pre');
+        pre.className = 'code-block';
+        pre.textContent = inner;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'code-copy-btn';
+        btn.textContent = 'Copy';
+        btn.onclick = () => {
+          navigator.clipboard && navigator.clipboard.writeText(inner);
+          showToast('Code copied', 'success');
+        };
+        pre.appendChild(btn);
+        target.appendChild(pre);
+      } else {
+        const span = document.createElement('span');
+        span.innerHTML = part
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>')
+          .replace(/\n/g, '<br>');
+        target.appendChild(span);
+      }
+    });
+  }
+
   function appendChat(payload) {
     const feed = $('chat-messages');
     const el = document.createElement('div');
     const role = payload.role || 'assistant';
     el.className = 'msg ' + role;
-    el.textContent = `[${role}] ${payload.text || ''}`;
+    const tag = document.createElement('div');
+    tag.className = 'msg-role-tag';
+    tag.textContent = role;
+    el.appendChild(tag);
+    const body = document.createElement('div');
+    renderRichText(body, payload.text || '');
+    el.appendChild(body);
     feed.appendChild(el);
     feed.scrollTop = feed.scrollHeight;
     if (role !== 'user') {
@@ -668,6 +736,7 @@
       }
     } else if (ch === 'logs') {
       allLogs.push(p);
+      if (p.warmup) updateWarmupPill(p.warmup);
       if (p.projects) {
         projectsCache = p.projects;
         activeProjectId = p.activeProjectId || activeProjectId;
@@ -763,6 +832,7 @@
       renderProjectsAndGoals();
       if (snap.activeGoal) renderGoal(snap.activeGoal);
       if (snap.settings) applySettingsToDom(snap.settings);
+      if (snap.warmup) updateWarmupPill(snap.warmup);
       if (snap.rawAppConfig && $('config-raw-editor')) $('config-raw-editor').value = snap.rawAppConfig;
       if (snap.github) {
         $('gh-status-bar').textContent = snap.github.connectedUser

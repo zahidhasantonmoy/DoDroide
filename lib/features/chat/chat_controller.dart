@@ -6,6 +6,7 @@ import '../../core/errors/error_alert_center.dart';
 import '../../core/security/secret_guard.dart';
 import '../../core/security/secure_key_store.dart';
 import '../../engine/agent_loop.dart';
+import '../../engine/api_warmup_service.dart';
 import '../../engine/agents_md_loader.dart';
 import '../../engine/context_compactor.dart';
 import '../../engine/engine_controller.dart';
@@ -733,7 +734,7 @@ class ChatController extends Notifier<ChatState> {
       // router.fallbackOrder, previously validated and saved but never used:
       // providers were tried in declaration order whatever it said. Names it
       // does not mention keep their order, after the ones it does.
-      final providers = applyPlanningModel(
+      final baseProviders = applyPlanningModel(
         applyFallbackOrder(
           configuredProviders,
           (routerMap['fallbackOrder'] as List?)?.whereType<String>().toList(),
@@ -741,6 +742,11 @@ class ChatController extends Notifier<ChatState> {
         state.mode,
         routerMap['planningModel'] as String?,
       );
+      // Prioritize verified-healthy endpoints from the one-time startup API
+      // warmup check (and demote known-dead keys) so chat starts fast.
+      final providers = ref
+          .read(apiWarmupControllerProvider.notifier)
+          .rankForMode(baseProviders, state.mode);
 
       final snap = _snapshotManager ??= SnapshotManager(
         backend,

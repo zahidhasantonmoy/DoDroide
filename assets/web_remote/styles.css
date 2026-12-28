@@ -400,3 +400,65 @@ input, select, textarea {
     animation: none !important;
   }
 }
+
+/* ===== Glassmorphic Topbar, API Pill & Rich Chat Code Blocks ===== */
+.topbar {
+  background: rgba(13, 17, 23, 0.88);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  position: sticky;
+  top: 0;
+  z-index: 40;
+}
+#api-health-pill {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: border-color 150ms ease, transform 110ms ease;
+}
+#api-health-pill:hover { border-color: var(--primary); }
+#api-health-pill:active { transform: scale(0.97); }
+.code-block {
+  position: relative;
+  margin: 8px 0 2px 0;
+  background: #06080B;
+  border: 1px solid #262C36;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  overflow-x: auto;
+  white-space: pre;
+}
+.code-copy-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #161B22;
+  color: #C9D1D9;
+  border: 1px solid #30363D;
+  cursor: pointer;
+}
+.code-copy-btn:hover { border-color: var(--primary); color: #fff; }
+.inline-code {
+  background: rgba(110,118,129,0.22);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+}
+.msg-role-tag {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.msg.user .msg-role-tag { color: #A5B4FC; }
+.msg.assistant .msg-role-tag { color: #86EFAC; }
+.msg.supervisor .msg-role-tag { color: #DDD6FE; }
