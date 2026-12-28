@@ -30,6 +30,7 @@ import '../github/github_controller.dart';
 import '../goal/goal_controller.dart';
 import '../projects/project_models.dart';
 import '../projects/projects_controller.dart';
+import '../storage/storage_repository.dart';
 import '../terminal/terminal_controller.dart';
 
 @immutable
@@ -169,8 +170,18 @@ class PcModeController extends Notifier<PcModeState> {
       },
     );
     _codeBridge = CodeBridge(
-      resolveProjectRoot: () =>
-          ref.read(projectsControllerProvider).valueOrNull?.activeProject?.path,
+      resolveProjectRoot: () {
+        final proj = ref
+            .read(projectsControllerProvider)
+            .valueOrNull
+            ?.activeProject;
+        if (proj == null || proj.path.isEmpty) return null;
+        if (proj.path.startsWith('/')) return proj.path;
+        final storage = ref.read(storageControllerProvider).valueOrNull;
+        final base = storage?.fastModeRootPath;
+        if (base == null || base.isEmpty) return null;
+        return '$base/${proj.path}';
+      },
       onAskAgentAboutFile: (relPath, snippet) async {
         await ref
             .read(chatControllerProvider.notifier)

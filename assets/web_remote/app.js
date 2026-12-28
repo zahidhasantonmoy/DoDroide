@@ -136,7 +136,17 @@
 
   $('view-only-toggle').addEventListener('change', async (e) => {
     const enabled = !!e.target.checked;
-    await sendCommand('pc_mode.set_view_only', { global: false, viewOnly: enabled });
+    const res = await fetch('/api/command', {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({ action: 'pc_mode.set_view_only', params: { global: false, viewOnly: enabled } }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      e.target.checked = !enabled;
+      showToast((data && data.message) || 'View-only locked by phone', 'warning');
+      return;
+    }
     showToast(enabled ? 'View-only enabled for this session' : 'Interactive mode enabled', enabled ? 'warning' : 'success');
   });
 
@@ -596,7 +606,10 @@
     });
   }
 
+  const renderedMsgIds = new Set();
   function appendChat(payload) {
+    if (payload.id && renderedMsgIds.has(payload.id)) return;
+    if (payload.id) renderedMsgIds.add(payload.id);
     const feed = $('chat-messages');
     const el = document.createElement('div');
     const role = payload.role || 'assistant';
@@ -838,6 +851,11 @@
         $('gh-status-bar').textContent = snap.github.connectedUser
           ? `Connected as @${snap.github.connectedUser} · ${snap.github.repoCount || 0} repos`
           : (snap.github.lastMessage || 'Not connected — configure GitHub on phone.');
+      }
+      if (snap.chatMode) {
+        const m = snap.chatMode === 'fast' ? 'build' : snap.chatMode;
+        if ($('mode-select')) $('mode-select').value = m;
+        $('mode-pill').textContent = m.charAt(0).toUpperCase() + m.slice(1);
       }
       if (Array.isArray(snap.chatMessages)) snap.chatMessages.forEach(appendChat);
       if (Array.isArray(snap.settingsAudit)) {

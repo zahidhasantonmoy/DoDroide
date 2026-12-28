@@ -462,3 +462,9 @@ input, select, textarea {
 .msg.user .msg-role-tag { color: #A5B4FC; }
 .msg.assistant .msg-role-tag { color: #86EFAC; }
 .msg.supervisor .msg-role-tag { color: #DDD6FE; }
+
+#wifi-chip, #presence-chip, #away-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
