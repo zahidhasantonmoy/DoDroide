@@ -1,0 +1,26 @@
+[
+  {
+    "id": "LG-001",
+    "area": "pc_mode.view_only",
+    "severity": "P0",
+    "status": "fixed",
+    "title": "One-way View-only lockout trap when toggled from browser",
+    "evidence": "Fixed in CommandDispatcher (allow per-session self toggle when globalViewOnly is false) + pc_mode_controller + app.js"
+  },
+  {
+    "id": "LG-002",
+    "area": "terminal.offline_ui",
+    "severity": "P2",
+    "status": "fixed",
+    "title": "Offline vendor/xterm.js prints raw \\r and \\b characters",
+    "evidence": "Fixed ANSI/CR/BS handling in assets/web_remote/vendor/xterm.js"
+  },
+  {
+    "id": "LG-003",
+    "area": "web.dom_lint",
+    "severity": "P3",
+    "status": "fixed",
+    "title": "Missing id/name on offline editor/terminal inputs and autocomplete on #key-secret-input",
+    "evidence": "Added id/name to OfflineCodeEditor & OfflineTerminal inputs and autocomplete='current-password' on #key-secret-input"
+  }
+]

@@ -549,9 +549,9 @@ class PcModeController extends Notifier<PcModeState> {
 
     _dispatcher.register(RemoteActions.pcModeSetViewOnly, (req) async {
       final global = req.params['global'] == true;
-      final sessionId = req.params['sessionId'] as String?;
+      final sessionId = (req.params['sessionId'] as String?) ?? req.sessionId;
       final viewOnly = req.params['viewOnly'] == true;
-      if (global || sessionId == null || sessionId.isEmpty) {
+      if (global) {
         setGlobalViewOnly(viewOnly);
       } else {
         setSessionViewOnly(sessionId, viewOnly);

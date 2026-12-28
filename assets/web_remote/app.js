@@ -99,8 +99,8 @@
 
   $('view-only-toggle').addEventListener('change', async (e) => {
     const enabled = !!e.target.checked;
-    await sendCommand('pc_mode.set_view_only', { global: true, viewOnly: enabled });
-    showToast(enabled ? 'View-only enabled (commands blocked)' : 'Interactive mode enabled');
+    await sendCommand('pc_mode.set_view_only', { global: false, viewOnly: enabled });
+    showToast(enabled ? 'View-only enabled for this session' : 'Interactive mode enabled');
   });
 
   $('chat-form').addEventListener('submit', async (e) => {

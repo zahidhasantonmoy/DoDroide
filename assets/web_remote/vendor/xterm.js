@@ -10,6 +10,8 @@
       const row = document.createElement('div');
       row.className = 'xterm-input-row';
       this.input = document.createElement('input');
+      this.input.id = 'xterm-command-input';
+      this.input.name = 'xterm_command';
       this.input.type = 'text';
       this.input.placeholder = 'Type command and press Enter (Ctrl+C supported)…';
       this.sendBtn = document.createElement('button');
@@ -52,7 +54,18 @@
     }
 
     write(chunk) {
-      this.screen.textContent += chunk;
+      if (!chunk) return;
+      const cleaned = String(chunk)
+        .replace(/\x1b\[[0-9;]*[A-Za-z]/g, '')
+        .replace(/\r\n/g, '\n')
+        .replace(/\r/g, '');
+      let out = this.screen.textContent;
+      for (let i = 0; i < cleaned.length; i++) {
+        const ch = cleaned[i];
+        if (ch === '\b') out = out.slice(0, -1);
+        else out += ch;
+      }
+      this.screen.textContent = out;
       this.screen.scrollTop = this.screen.scrollHeight;
     }
 

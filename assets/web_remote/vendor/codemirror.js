@@ -8,6 +8,8 @@
       this.gutter = document.createElement('div');
       this.gutter.className = 'cm-gutter';
       this.textarea = document.createElement('textarea');
+      this.textarea.id = 'code-editor-textarea';
+      this.textarea.name = 'code_editor';
       this.textarea.className = 'cm-textarea';
       this.textarea.spellcheck = false;
       this.root.appendChild(this.gutter);

@@ -215,7 +215,13 @@ class CommandDispatcher {
     }
 
     final isReadOnlyAction = RemoteActions.readOnly.contains(action);
-    if (!isReadOnlyAction && pairingManager.isEffectiveViewOnly(session)) {
+    final isSelfViewOnlyToggle =
+        action == RemoteActions.pcModeSetViewOnly &&
+        params['global'] != true &&
+        !pairingManager.globalViewOnly;
+    if (!isReadOnlyAction &&
+        !isSelfViewOnlyToggle &&
+        pairingManager.isEffectiveViewOnly(session)) {
       return RemoteCommandAck(
         ok: false,
         commandId: cmdId,
