@@ -21,13 +21,44 @@
 
   const $ = (id) => document.getElementById(id);
 
-  function showToast(msg) {
-    const bar = $('toast-bar');
-    if (!bar) return;
-    bar.textContent = msg;
-    bar.classList.remove('hidden');
-    clearTimeout(bar._t);
-    bar._t = setTimeout(() => bar.classList.add('hidden'), 3500);
+  function showToast(msg, type) {
+    const stack = $('toast-stack');
+    if (!stack) return;
+    const tone = type || 'info';
+    const iconName = {
+      success: 'check',
+      warning: 'warning',
+      error: 'error',
+      sync: 'sync',
+      info: 'info',
+    }[tone] || 'info';
+    const icons = window.DODROIDE_ICONS || {};
+    const item = document.createElement('div');
+    item.className = 'toast-item toast-' + tone;
+    item.innerHTML = `<span class="ico">${icons[iconName] || ''}</span><span></span>`;
+    item.querySelectorAll('span')[1].textContent = msg;
+    stack.appendChild(item);
+    while (stack.children.length > 4) stack.removeChild(stack.firstChild);
+    setTimeout(() => {
+      item.style.opacity = '0';
+      item.style.transform = 'translateX(12px)';
+      item.style.transition = 'opacity 180ms ease, transform 180ms ease';
+      setTimeout(() => item.remove(), 200);
+    }, 3400);
+  }
+
+  let _activityCount = 0;
+  function setActivity(active) {
+    _activityCount = Math.max(0, _activityCount + (active ? 1 : -1));
+    const bar = $('activity-bar');
+    if (bar) bar.classList.toggle('hidden', _activityCount === 0);
+  }
+
+  function setStatusChip(label, toneClass, live) {
+    const chip = $('status-chip');
+    if (!chip) return;
+    chip.className = 'chip ' + toneClass;
+    chip.innerHTML = `<span class="pulse-dot${live ? ' live' : ''}"></span>${label}`;
   }
 
   function authHeaders() {
@@ -48,18 +79,24 @@
   }
 
   async function sendCommand(action, params) {
+    setActivity(true);
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify({ type: 'command', action, params: params || {} }));
+      setTimeout(() => setActivity(false), 320);
       return { ok: true };
     }
-    const res = await fetch('/api/command', {
-      method: 'POST',
-      headers: authHeaders(),
-      body: JSON.stringify({ action, params: params || {} }),
-    });
-    const data = await res.json();
-    if (!res.ok && data.message) showToast(data.message);
-    return data;
+    try {
+      const res = await fetch('/api/command', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ action, params: params || {} }),
+      });
+      const data = await res.json();
+      if (!res.ok && data.message) showToast(data.message, 'warning');
+      return data;
+    } finally {
+      setActivity(false);
+    }
   }
 
   function applyI18n() {
@@ -94,13 +131,13 @@
     if ($('setting-lang')) $('setting-lang').value = lang;
     applyI18n();
     await sendCommand('settings.write', { key: 'language', value: lang });
-    showToast('Language synced → ' + lang);
+    showToast('Language synced → ' + lang, 'sync');
   });
 
   $('view-only-toggle').addEventListener('change', async (e) => {
     const enabled = !!e.target.checked;
     await sendCommand('pc_mode.set_view_only', { global: false, viewOnly: enabled });
-    showToast(enabled ? 'View-only enabled for this session' : 'Interactive mode enabled');
+    showToast(enabled ? 'View-only enabled for this session' : 'Interactive mode enabled', enabled ? 'warning' : 'success');
   });
 
   $('chat-form').addEventListener('submit', async (e) => {
@@ -110,6 +147,8 @@
     if (!text) return;
     const mode = $('mode-select').value;
     input.value = '';
+    const ind = $('chat-activity-indicator');
+    if (ind) ind.classList.remove('hidden');
     if (mode === 'goal') {
       await sendCommand('goal.start', { goal: text });
     } else if (activeGoal && activeGoal.status === 'running') {
@@ -503,6 +542,10 @@
     el.textContent = `[${role}] ${payload.text || ''}`;
     feed.appendChild(el);
     feed.scrollTop = feed.scrollHeight;
+    if (role !== 'user') {
+      const ind = $('chat-activity-indicator');
+      if (ind) ind.classList.add('hidden');
+    }
   }
 
   function renderApprovals(items) {
@@ -577,8 +620,10 @@
     } else if (ch === 'goal') renderGoal(p.goal || p);
     else if (ch === 'approvals') renderApprovals(p.items || []);
     else if (ch === 'presence') {
-      $('presence-chip').textContent = (p.connectedCount || 1) + ' viewer(s)';
-      if (p.wifiSsid) $('wifi-chip').textContent = p.wifiSsid;
+      const pl = $('presence-label');
+      if (pl) pl.textContent = (p.connectedCount || 1) + ' viewer(s)';
+      const wl = $('wifi-label');
+      if (wl && p.wifiSsid) wl.textContent = p.wifiSsid;
       if (p.globalViewOnly !== undefined) $('view-only-toggle').checked = !!p.globalViewOnly;
     } else if (ch === 'browser') {
       if (p.url) $('browser-url').textContent = p.url;
@@ -651,12 +696,11 @@
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(token)}&last_seen_seq=${lastSeenSeq}`);
     ws.onopen = () => {
-      $('status-chip').textContent = 'Connected';
-      $('status-chip').className = 'chip chip-success';
+      setStatusChip('Connected', 'chip-success', true);
+      showToast('Connected to phone engine', 'success');
     };
     ws.onerror = () => {
-      $('status-chip').textContent = 'Error';
-      $('status-chip').className = 'chip chip-warning';
+      setStatusChip('Error', 'chip-error', false);
     };
     ws.onmessage = (msg) => {
       try {
@@ -679,16 +723,19 @@
         } else if (data.type === 'event' && data.event) {
           handleEvent(data.event);
         } else if (data.type === 'command_ack' && !data.ok && data.message) {
-          showToast(data.message);
+          showToast(data.message, 'warning');
+          const ind = $('chat-activity-indicator');
+          if (ind) ind.classList.add('hidden');
         }
       } catch (_) {}
     };
     ws.onclose = () => {
-      $('status-chip').textContent = 'Reconnecting…';
-      $('status-chip').className = 'chip chip-warning';
+      setStatusChip('Reconnecting…', 'chip-warning', true);
       setTimeout(connectWs, 2500);
     };
   }
+
+  if (window.injectDodroideIcons) window.injectDodroideIcons();
 
   editor = new window.OfflineCodeEditor($('codemirror-host'));
   term = new window.OfflineTerminal($('xterm-host'), {
@@ -699,8 +746,10 @@
   apiGet('/api/state')
     .then((state) => {
       const snap = state.snapshot || {};
-      $('wifi-chip').textContent = snap.wifiSsid || state.wifiSsid || 'WiFi';
-      $('presence-chip').textContent = (state.connectedCount || 1) + ' viewer(s)';
+      const wl = $('wifi-label');
+      if (wl) wl.textContent = snap.wifiSsid || state.wifiSsid || 'WiFi';
+      const pl = $('presence-label');
+      if (pl) pl.textContent = (state.connectedCount || 1) + ' viewer(s)';
       $('view-only-toggle').checked = !!state.effectiveViewOnly;
       terminalSessions = snap.terminalSessions || state.terminalSessions || [];
       if (terminalSessions.length > 0) {

@@ -9,38 +9,40 @@
   <link rel="stylesheet" href="/vendor/xterm.css" />
 </head>
 <body>
+  <div id="activity-bar" class="activity-bar hidden" aria-hidden="true"></div>
   <header class="topbar">
     <div class="topbar-left">
       <div class="brand-badge small">D</div>
       <span class="brand-title">DoDroide</span>
-      <span id="status-chip" class="chip chip-warning">Connecting…</span>
+      <span id="status-chip" class="chip chip-warning"><span class="pulse-dot"></span>Connecting…</span>
       <span id="mode-pill" class="chip chip-neutral">Build</span>
     </div>
     <div class="topbar-right">
-      <span id="wifi-chip" class="chip chip-neutral">WiFi</span>
-      <span id="presence-chip" class="chip chip-neutral">1 viewer</span>
-      <button id="away-badge" class="chip chip-warning hidden" type="button">While you were away (0)</button>
+      <span id="wifi-chip" class="chip chip-neutral"><span class="ico" data-icon="wifi"></span><span id="wifi-label">WiFi</span></span>
+      <span id="presence-chip" class="chip chip-neutral"><span class="ico" data-icon="users"></span><span id="presence-label">1 viewer</span></span>
+      <button id="away-badge" class="chip chip-warning hidden" type="button"><span class="ico" data-icon="bell"></span>While you were away (0)</button>
       <label class="toggle-chip" title="Toggle view-only mode">
         <input id="view-only-toggle" name="view_only" type="checkbox" />
+        <span class="ico" data-icon="eye"></span>
         <span data-i18n="viewOnly">View-only</span>
       </label>
-      <button id="lang-toggle" class="btn-ghost" type="button">EN / বাংলা</button>
+      <button id="lang-toggle" class="btn-ghost" type="button"><span class="ico" data-icon="globe"></span>EN / বাংলা</button>
     </div>
   </header>
 
-  <div id="toast-bar" class="toast-bar hidden" role="status" aria-live="polite"></div>
+  <div id="toast-stack" class="toast-stack" role="status" aria-live="polite"></div>
 
   <div class="layout">
     <nav class="sidebar" aria-label="Web Remote sections">
-      <button class="nav-btn active" data-tab="chat" data-i18n="tabChat">Chat</button>
-      <button class="nav-btn" data-tab="projects" data-i18n="tabProjects">Projects &amp; Goals</button>
-      <button class="nav-btn" data-tab="code" data-i18n="tabCode">Code</button>
-      <button class="nav-btn" data-tab="terminal" data-i18n="tabTerminal">Terminal</button>
-      <button class="nav-btn" data-tab="browser" data-i18n="tabBrowser">Browser Agent</button>
-      <button class="nav-btn" data-tab="github" data-i18n="tabGithub">GitHub</button>
-      <button class="nav-btn" data-tab="approvals"><span data-i18n="tabApprovals">Approvals</span> <span id="approvals-count" class="count-pill hidden">0</span></button>
-      <button class="nav-btn" data-tab="logs" data-i18n="tabLogs">Logs</button>
-      <button class="nav-btn" data-tab="settings" data-i18n="tabSettings">Settings</button>
+      <button class="nav-btn active" data-tab="chat"><span class="ico" data-icon="chat"></span><span data-i18n="tabChat">Chat</span></button>
+      <button class="nav-btn" data-tab="projects"><span class="ico" data-icon="projects"></span><span data-i18n="tabProjects">Projects &amp; Goals</span></button>
+      <button class="nav-btn" data-tab="code"><span class="ico" data-icon="code"></span><span data-i18n="tabCode">Code</span></button>
+      <button class="nav-btn" data-tab="terminal"><span class="ico" data-icon="terminal"></span><span data-i18n="tabTerminal">Terminal</span></button>
+      <button class="nav-btn" data-tab="browser"><span class="ico" data-icon="browser"></span><span data-i18n="tabBrowser">Browser Agent</span></button>
+      <button class="nav-btn" data-tab="github"><span class="ico" data-icon="github"></span><span data-i18n="tabGithub">GitHub</span></button>
+      <button class="nav-btn" data-tab="approvals"><span class="ico" data-icon="approvals"></span><span data-i18n="tabApprovals">Approvals</span> <span id="approvals-count" class="count-pill hidden">0</span></button>
+      <button class="nav-btn" data-tab="logs"><span class="ico" data-icon="logs"></span><span data-i18n="tabLogs">Logs</span></button>
+      <button class="nav-btn" data-tab="settings"><span class="ico" data-icon="settings"></span><span data-i18n="tabSettings">Settings</span></button>
     </nav>
 
     <main class="content">
@@ -48,6 +50,10 @@
       <section id="tab-chat" class="tab-panel active">
         <div id="goal-card-slot" class="card hidden"></div>
         <div id="chat-messages" class="chat-feed"></div>
+        <div id="chat-activity-indicator" class="thinking-row hidden">
+          <span class="typing-dots"><span></span><span></span><span></span></span>
+          <span id="chat-activity-text">Working on phone…</span>
+        </div>
         <div id="inbox-chips" class="chips-row"></div>
         <form id="chat-form" class="composer">
           <select id="mode-select" name="mode" aria-label="Agent mode">
@@ -57,9 +63,9 @@
             <option value="goal">Goal</option>
           </select>
           <input id="chat-input" name="chat_message" type="text" placeholder="Ask DoDroide or type / for skills or @ to mention…" />
-          <button type="button" class="btn-ghost" id="chat-mic" title="Voice Planner / Dictation">🎤</button>
-          <button type="submit" class="btn-primary" id="chat-send" data-i18n="send">Send</button>
-          <button type="button" class="btn-ghost" id="chat-stop" data-i18n="stop">Stop</button>
+          <button type="button" class="btn-ghost" id="chat-mic" title="Voice Planner / Dictation"><span class="ico" data-icon="mic"></span></button>
+          <button type="submit" class="btn-primary" id="chat-send"><span class="ico" data-icon="send"></span><span data-i18n="send">Send</span></button>
+          <button type="button" class="btn-ghost" id="chat-stop"><span class="ico" data-icon="stop"></span><span data-i18n="stop">Stop</span></button>
         </form>
       </section>
 
@@ -147,7 +153,11 @@
         </div>
         <div class="grid-2">
           <div class="card">
-            <div id="browser-idle-placeholder" class="muted small">Browser Agent idle — live masked frames will appear here when active.</div>
+            <div id="browser-idle-placeholder" class="empty-state">
+              <div class="empty-icon-halo"><span class="ico" data-icon="browser"></span></div>
+              <strong>Browser Agent idle</strong>
+              <span class="small">Live masked frames will appear here when the agent opens a page.</span>
+            </div>
             <img id="browser-frame" class="browser-frame hidden" alt="Live Browser Agent view (password fields masked on phone)" />
             <div id="browser-approval-slot" class="hidden"></div>
           </div>
@@ -187,7 +197,11 @@
       <section id="tab-approvals" class="tab-panel">
         <h2>Approvals &amp; Audit</h2>
         <div id="approvals-list" class="stack">
-          <div class="card muted small">No pending approvals.</div>
+          <div class="card empty-state">
+            <div class="empty-icon-halo"><span class="ico" data-icon="approvals"></span></div>
+            <strong>All clear</strong>
+            <span class="small">No pending approvals or Tier-2 hard stops right now.</span>
+          </div>
         </div>
       </section>
 
@@ -218,7 +232,7 @@
         <div class="grid-2">
           <!-- 1. General & Appearance -->
           <div class="card">
-            <h3>1. General &amp; Appearance</h3>
+            <h3><span class="ico" data-icon="sparkle"></span>1. General &amp; Appearance</h3>
             <label>Theme
               <select id="setting-theme" name="setting_theme">
                 <option value="dark">Dark</option>
@@ -236,7 +250,7 @@
 
           <!-- 2. Autopilot Limits & Unattended -->
           <div class="card">
-            <h3>2. Autopilot Limits &amp; Unattended</h3>
+            <h3><span class="ico" data-icon="zap"></span>2. Autopilot Limits &amp; Unattended</h3>
             <label class="toggle-row">
               <input id="setting-unattended" name="setting_unattended" type="checkbox" />
               <span>Unattended Mode</span>
@@ -248,7 +262,7 @@
 
           <!-- 3. Power & Battery + DiffGate + Cost Guardrail -->
           <div class="card">
-            <h3>3. Power, DiffGate &amp; Cost</h3>
+            <h3><span class="ico" data-icon="cpu"></span>3. Power, DiffGate &amp; Cost</h3>
             <label>Low battery % <input id="setting-battery-pct" name="setting_battery_pct" type="number" min="5" max="50" value="15" /></label>
             <label class="toggle-row"><input id="setting-charge-resume" name="setting_charge_resume" type="checkbox" checked /> <span>Auto-resume on charge</span></label>
             <label>DiffGate line threshold <input id="setting-diff-lines" name="setting_diff_lines" type="number" min="20" max="2000" value="200" /></label>
@@ -258,7 +272,7 @@
 
           <!-- 4. Notifications, Voice, Memory & Editor -->
           <div class="card">
-            <h3>4. Notifications, Voice, Memory &amp; Editor</h3>
+            <h3><span class="ico" data-icon="bell"></span>4. Notifications, Voice, Memory &amp; Editor</h3>
             <label class="toggle-row"><input id="setting-quiet" name="setting_quiet" type="checkbox" checked /> <span>Quiet hours (23:00–07:00)</span></label>
             <label class="toggle-row"><input id="setting-tts" name="setting_tts" type="checkbox" checked /> <span>Voice TTS enabled</span></label>
             <label class="toggle-row"><input id="setting-autolearn" name="setting_autolearn" type="checkbox" checked /> <span>Auto-learn (LEARNINGS.md)</span></label>
@@ -269,7 +283,7 @@
 
           <!-- 5. Models & Routing v2 (Masked Write-Only Keys) -->
           <div class="card">
-            <h3>5. Models &amp; Routing v2 (Masked)</h3>
+            <h3><span class="ico" data-icon="key"></span>5. Models &amp; Routing v2 (Masked)</h3>
             <p class="muted small">Raw API keys never leave the phone. Submit once to add/rotate.</p>
             <div id="models-masked-list" class="stack"></div>
             <form id="key-rotate-form" class="pair-form" style="margin-top:10px" autocomplete="off">
@@ -281,7 +295,7 @@
 
           <!-- 6. PC Mode Sessions & Self-Settings -->
           <div class="card">
-            <h3>6. PC Mode (Web Remote)</h3>
+            <h3><span class="ico" data-icon="wifi"></span>6. PC Mode (Web Remote)</h3>
             <label class="toggle-row"><input id="setting-stop-wifi" name="setting_stop_wifi" type="checkbox" checked /> <span>Stop when WiFi changes</span></label>
             <div class="row-actions" style="margin:8px 0">
               <button id="pc-regen-btn" class="btn-ghost" type="button">New pairing code</button>
@@ -313,6 +327,7 @@
   </div>
 
   <script src="/i18n.js"></script>
+  <script src="/icons.js"></script>
   <script src="/vendor/codemirror.js"></script>
   <script src="/vendor/xterm.js"></script>
   <script src="/app.js"></script>

@@ -200,6 +200,7 @@ class PcModeServer {
 
       if (path == '/app.js' ||
           path == '/i18n.js' ||
+          path == '/icons.js' ||
           path == '/vendor/codemirror.js' ||
           path == '/vendor/xterm.js') {
         await _serveAsset(

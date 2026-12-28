@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/i18n/app_localizations.dart';
 import '../../core/theme/cadence_theme.dart';
 import '../../core/theme/cadence_typography.dart';
+import '../../core/widgets/cadence_feedback.dart';
 import '../../core/widgets/cadence_widgets.dart';
 import 'pc_mode_controller.dart';
 import 'qr_painter.dart';
@@ -52,6 +53,7 @@ class PcModeScreen extends ConsumerWidget {
                   ? l10n.t('pcModeRunning')
                   : l10n.t('pcModeStopped'),
               showDot: true,
+              pulse: st.isRunning,
               tone: st.isRunning
                   ? CadenceChipTone.success
                   : CadenceChipTone.neutral,
@@ -66,7 +68,9 @@ class PcModeScreen extends ConsumerWidget {
         const SizedBox(height: 14),
 
         // Main Toggle Card
-        Container(
+        AnimatedContainer(
+          duration: CadenceMotion.surfaceEnter,
+          curve: CadenceMotion.standardCurve,
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: c.surfaceContainer,
@@ -74,6 +78,14 @@ class PcModeScreen extends ConsumerWidget {
             border: Border.all(
               color: st.isRunning ? c.success : c.outlineVariant,
             ),
+            boxShadow: st.isRunning
+                ? [
+                    BoxShadow(
+                      color: c.success.withValues(alpha: 0.14),
+                      blurRadius: 16,
+                    ),
+                  ]
+                : const [],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -107,8 +119,11 @@ class PcModeScreen extends ConsumerWidget {
                       variant: CadenceButtonVariant.secondary,
                       onPressed: () {
                         Clipboard.setData(ClipboardData(text: st.serverUrl!));
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('URL copied')),
+                        showCadenceToast(
+                          context,
+                          'URL copied to clipboard',
+                          tone: CadenceToastTone.success,
+                          icon: Icons.check_circle_outline,
                         );
                       },
                     ),
@@ -116,7 +131,15 @@ class PcModeScreen extends ConsumerWidget {
                       label: 'New code',
                       icon: Icons.refresh,
                       variant: CadenceButtonVariant.secondary,
-                      onPressed: ctrl.regeneratePairingCode,
+                      onPressed: () {
+                        ctrl.regeneratePairingCode();
+                        showCadenceToast(
+                          context,
+                          'New pairing code generated',
+                          tone: CadenceToastTone.sync,
+                          icon: Icons.refresh_rounded,
+                        );
+                      },
                     ),
                   ],
                 ),

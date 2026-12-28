@@ -502,6 +502,7 @@ class _TopBar extends ConsumerWidget {
                     ? '${pcModeState.connectedCount}'
                     : 'PC',
                 showDot: true,
+                pulse: pcModeState.connectedCount > 0,
                 tone: CadenceChipTone.primary,
               ),
             ),
@@ -519,6 +520,7 @@ class _TopBar extends ConsumerWidget {
               child: CadenceStatusChip(
                 label: isTablet ? chipLabel : 'On',
                 showDot: true,
+                pulse: chipTone == CadenceChipTone.success,
                 tone: chipTone,
               ),
             ),

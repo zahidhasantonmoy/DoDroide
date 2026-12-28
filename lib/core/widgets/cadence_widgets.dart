@@ -4,6 +4,7 @@ import '../errors/app_error.dart';
 import '../i18n/app_localizations.dart';
 import '../theme/cadence_theme.dart';
 import '../theme/cadence_typography.dart';
+import 'cadence_feedback.dart';
 
 enum CadenceButtonVariant { primary, secondary, destructive }
 
@@ -14,12 +15,14 @@ class CadenceButton extends StatelessWidget {
     required this.onPressed,
     this.icon,
     this.variant = CadenceButtonVariant.primary,
+    this.isLoading = false,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final IconData? icon;
   final CadenceButtonVariant variant;
+  final bool isLoading;
 
   @override
   Widget build(BuildContext context) {
@@ -37,7 +40,7 @@ class CadenceButton extends StatelessWidget {
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: CadenceSpacing.touchTarget),
       child: OutlinedButton(
-        onPressed: onPressed,
+        onPressed: isLoading ? null : onPressed,
         style: OutlinedButton.styleFrom(
           backgroundColor: bg,
           foregroundColor: fg,
@@ -51,7 +54,17 @@ class CadenceButton extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (icon != null) ...[
+            if (isLoading) ...[
+              SizedBox(
+                width: 15,
+                height: 15,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: fg,
+                ),
+              ),
+              const SizedBox(width: 8),
+            ] else if (icon != null) ...[
               Icon(icon, size: 18),
               const SizedBox(width: 8),
             ],
@@ -88,12 +101,14 @@ class CadenceStatusChip extends StatelessWidget {
     this.icon,
     this.tone = CadenceChipTone.neutral,
     this.showDot = false,
+    this.pulse = false,
   });
 
   final String label;
   final IconData? icon;
   final CadenceChipTone tone;
   final bool showDot;
+  final bool pulse;
 
   @override
   Widget build(BuildContext context) {
@@ -155,7 +170,9 @@ class CadenceStatusChip extends StatelessWidget {
       ),
     };
 
-    return Container(
+    return AnimatedContainer(
+      duration: CadenceMotion.stateChange,
+      curve: CadenceMotion.standardCurve,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: bg,
@@ -166,11 +183,14 @@ class CadenceStatusChip extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (showDot) ...[
-            Container(
-              width: 7,
-              height: 7,
-              decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
-            ),
+            if (pulse)
+              CadencePulseDot(color: dot, size: 6.5, active: true)
+            else
+              Container(
+                width: 7,
+                height: 7,
+                decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+              ),
             const SizedBox(width: 5),
           ] else if (icon != null) ...[
             Icon(icon, size: 13, color: fg),

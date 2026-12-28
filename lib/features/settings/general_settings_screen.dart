@@ -5,6 +5,7 @@ import '../../core/performance/low_ram_profile.dart';
 import '../../core/i18n/app_localizations.dart';
 import '../../core/theme/cadence_theme.dart';
 import '../../core/theme/cadence_typography.dart';
+import '../../core/widgets/cadence_feedback.dart';
 import '../../core/widgets/cadence_widgets.dart';
 import '../pc_mode/pc_mode_controller.dart';
 import '../setup/app_lock_controller.dart';
@@ -86,6 +87,12 @@ class GeneralSettingsScreen extends ConsumerWidget {
                         ref
                             .read(pcModeControllerProvider.notifier)
                             .writeSettingFromPhone('theme', mode.name);
+                        showCadenceToast(
+                          context,
+                          'Theme set to $label (synced to PC)',
+                          tone: CadenceToastTone.sync,
+                          icon: Icons.palette_outlined,
+                        );
                       },
                     ),
                 ],
@@ -128,6 +135,12 @@ class GeneralSettingsScreen extends ConsumerWidget {
                         ref
                             .read(pcModeControllerProvider.notifier)
                             .writeSettingFromPhone('language', code);
+                        showCadenceToast(
+                          context,
+                          'Language set to $label (synced to PC)',
+                          tone: CadenceToastTone.sync,
+                          icon: Icons.translate_rounded,
+                        );
                       },
                     ),
                 ],
