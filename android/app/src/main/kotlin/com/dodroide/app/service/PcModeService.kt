@@ -196,24 +196,49 @@ class PcModeService : Service() {
             }
 
             override fun onAvailable(network: Network) {
-                val info = inspectWifi(applicationContext)
-                val newSig = "${info["ssid"] ?: ""}|${info["ip"] ?: ""}"
-                val prev = activeWifiSignature
-                if (prev != null && prev != "|" && newSig == prev) {
-                    cancelPendingShutdown()
-                    return
-                }
-                if (prev != null && prev != "|" && newSig != prev && stopOnWifiChange) {
-                    cancelPendingShutdown()
-                    onWifiChangedCallback?.invoke()
-                    stopSelf()
-                }
+                handleWifiCandidate()
+            }
+
+            override fun onLinkPropertiesChanged(
+                network: Network,
+                linkProperties: android.net.LinkProperties
+            ) {
+                handleWifiCandidate()
             }
         }
         try {
             cm.registerNetworkCallback(req, cb)
             networkCallback = cb
         } catch (_: Exception) {
+        }
+    }
+
+    private fun handleWifiCandidate() {
+        val prev = activeWifiSignature ?: return
+        if (prev == "|") return
+        val parts = prev.split("|", limit = 2)
+        val prevSsid = parts.getOrElse(0) { "" }
+        val prevIp = parts.getOrElse(1) { "" }
+
+        val info = inspectWifi(applicationContext)
+        val newSsid = (info["ssid"] as? String) ?: ""
+        val newIp = (info["ip"] as? String) ?: ""
+
+        // onAvailable() often fires before DHCP assigns IPv4 or before SSID
+        // stabilizes; wait for a real IP instead of falsely killing the server (R2-01).
+        if (newIp.isEmpty()) return
+
+        val sameIp = prevIp.isNotEmpty() && newIp == prevIp
+        val ssidChanged = prevSsid.isNotEmpty() && newSsid.isNotEmpty() && newSsid != prevSsid
+
+        if (sameIp && !ssidChanged) {
+            cancelPendingShutdown()
+            return
+        }
+        if (stopOnWifiChange && (!sameIp || ssidChanged)) {
+            cancelPendingShutdown()
+            onWifiChangedCallback?.invoke()
+            stopSelf()
         }
     }
 

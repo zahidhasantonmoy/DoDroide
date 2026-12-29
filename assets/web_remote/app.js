@@ -689,12 +689,29 @@
     } catch (_) {}
   }
 
+  async function preloadFilePaths() {
+    try {
+      const data = await apiGet('/api/files?dir=');
+      if (data && !data.noActiveProject && Array.isArray(data.entries)) {
+        cachedFilePaths = data.entries
+          .filter((item) => !item.isDir && item.path)
+          .map((item) => item.path);
+      }
+    } catch (_) {}
+  }
+
   function renderGoal(goal) {
     activeGoal = goal;
     const slot = $('goal-card-slot');
     if (!goal) {
       slot.classList.add('hidden');
       return;
+    }
+    if (goal.id) {
+      const idx = goalsCache.findIndex((g) => g && g.id === goal.id);
+      if (idx >= 0) goalsCache[idx] = goal;
+      else goalsCache.unshift(goal);
+      renderProjectsAndGoals();
     }
     slot.classList.remove('hidden');
     const done = (goal.plan || []).filter((t) => t.status === 'done').length;
@@ -1059,12 +1076,14 @@
       pushUniqueLog(p);
       if (p.warmup) updateWarmupPill(p.warmup);
       if (p.projects) {
+        const prevProj = activeProjectId;
         projectsCache = p.projects;
         activeProjectId = p.activeProjectId || activeProjectId;
         const activeP = projectsCache.find((x) => x.id === activeProjectId);
         if ($('sidebar-active-repo') && activeP) {
           $('sidebar-active-repo').textContent = activeP.name || activeP.id || '—';
         }
+        if (activeProjectId && activeProjectId !== prevProj) preloadFilePaths();
         renderProjectsAndGoals();
       }
       renderLogs();
@@ -1191,6 +1210,7 @@
         renderLogs();
       }
       applyI18n();
+      preloadFilePaths();
       connectWs();
     })
     .catch(() => {});

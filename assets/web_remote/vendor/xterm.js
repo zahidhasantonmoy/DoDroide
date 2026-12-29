@@ -80,13 +80,23 @@
       const raw = String(chunk);
       if (raw === this._lastChunk && raw.includes(' $ ')) return;
       this._lastChunk = raw;
+      // Preserve CSI erase-line sequences (\x1b[K, \x1b[0K, \x1b[2K) using
+      // private sentinels so mksh prompt redraws don't leave stray prefixes (R2-04).
       const cleaned = raw
+        .replace(/\x1b\[2K/g, '\x01')
+        .replace(/\x1b\[0?K/g, '\x02')
         .replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')
         .replace(/\r\n/g, '\n');
       let col = this._lines[this._lines.length - 1].length;
       for (let i = 0; i < cleaned.length; i++) {
         const ch = cleaned[i];
-        if (ch === '\n') {
+        if (ch === '\x01') {
+          this._lines[this._lines.length - 1] = '';
+          col = 0;
+        } else if (ch === '\x02') {
+          const cur = this._lines[this._lines.length - 1];
+          this._lines[this._lines.length - 1] = cur.slice(0, col);
+        } else if (ch === '\n') {
           this._lines.push('');
           col = 0;
         } else if (ch === '\r') {
