@@ -239,10 +239,22 @@
     pop.classList.remove('hidden');
   }
   const chatInputEl = $('chat-input');
+  document.querySelectorAll('.starter-chip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const prompt = chip.getAttribute('data-prompt') || '';
+      if (!prompt || !chatInputEl) return;
+      chatInputEl.value = prompt;
+      chatInputEl.focus();
+      chatInputEl.dispatchEvent(new Event('input'));
+    });
+  });
+
   if (chatInputEl) {
     chatInputEl.addEventListener('input', () => {
       chatInputEl.style.height = 'auto';
-      chatInputEl.style.height = Math.min(160, chatInputEl.scrollHeight) + 'px';
+      const nextH = Math.min(180, chatInputEl.scrollHeight);
+      chatInputEl.style.height = nextH + 'px';
+      chatInputEl.style.overflowY = chatInputEl.scrollHeight > 180 ? 'auto' : 'hidden';
       const val = chatInputEl.value;
       const slashMatch = val.match(/^\/([a-z]*)$/i);
       const atMatch = val.match(/@([^\s]*)$/);
@@ -812,6 +824,8 @@
       return;
     }
     if (payload.id) renderedMsgIds.add(payload.id);
+    const emptyState = $('chat-empty-state');
+    if (emptyState) emptyState.classList.add('hidden');
     const feed = $('chat-messages');
     const el = document.createElement('div');
     const role = payload.role || 'assistant';

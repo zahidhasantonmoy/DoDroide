@@ -60,7 +60,18 @@
         </div>
         <div id="chat-approval-banner" class="approval-banner hidden"></div>
         <div id="goal-card-slot" class="card hidden"></div>
-        <div id="chat-messages" class="chat-feed"></div>
+        <div id="chat-messages" class="chat-feed">
+          <div id="chat-empty-state" class="chat-empty-state">
+            <div class="chat-empty-badge">D</div>
+            <h3>What should we build?</h3>
+            <p class="muted small">Ask a question, plan a feature, or let DoDroide edit code &amp; run commands on your phone.</p>
+            <div class="chat-starter-chips">
+              <button type="button" class="starter-chip" data-prompt="Summarize this repository structure and key files.">Summarize repo</button>
+              <button type="button" class="starter-chip" data-prompt="List any bugs or improvements you see in the project.">Review code</button>
+              <button type="button" class="starter-chip" data-prompt="/plan Create a step-by-step plan for the next feature.">Plan a feature</button>
+            </div>
+          </div>
+        </div>
         <div id="chat-activity-indicator" class="thinking-row hidden">
           <span class="typing-dots"><span></span><span></span><span></span></span>
           <span id="chat-activity-text">Working on phone…</span>
@@ -68,17 +79,24 @@
         <div id="inbox-chips" class="chips-row"></div>
         <div class="composer-wrap">
           <div id="composer-autocomplete" class="autocomplete-popover hidden" role="listbox"></div>
-          <form id="chat-form" class="composer">
-            <select id="mode-select" name="mode" aria-label="Agent mode">
-              <option value="planning">Plan</option>
-              <option value="ask">Ask</option>
-              <option value="build" selected>Build</option>
-              <option value="goal">Goal</option>
-            </select>
-            <textarea id="chat-input" name="chat_message" rows="1" placeholder="Ask DoDroide or type / for skills or @ to mention… (Shift+Enter for newline)"></textarea>
-            <button type="button" class="btn-ghost" id="chat-mic" title="Voice Planner / Dictation"><span class="ico" data-icon="mic"></span></button>
-            <button type="submit" class="btn-primary" id="chat-send"><span class="ico" data-icon="send"></span><span data-i18n="send">Send</span></button>
-            <button type="button" class="btn-ghost" id="chat-stop"><span class="ico" data-icon="stop"></span><span data-i18n="stop">Stop</span></button>
+          <form id="chat-form" class="composer composer-v2">
+            <textarea id="chat-input" name="chat_message" rows="2" placeholder="Message DoDroide…  (/ for commands, @ for files, Shift+Enter for newline)"></textarea>
+            <div class="composer-toolbar">
+              <div class="composer-toolbar-left">
+                <select id="mode-select" name="mode" aria-label="Agent mode">
+                  <option value="planning">Plan</option>
+                  <option value="ask">Ask</option>
+                  <option value="build" selected>Build</option>
+                  <option value="goal">Goal</option>
+                </select>
+                <span class="muted small composer-hint">Enter to send</span>
+              </div>
+              <div class="composer-toolbar-right">
+                <button type="button" class="btn-ghost" id="chat-mic" title="Voice Planner / Dictation"><span class="ico" data-icon="mic"></span></button>
+                <button type="button" class="btn-ghost" id="chat-stop"><span class="ico" data-icon="stop"></span><span data-i18n="stop">Stop</span></button>
+                <button type="submit" class="btn-primary" id="chat-send"><span class="ico" data-icon="send"></span><span data-i18n="send">Send</span></button>
+              </div>
+            </div>
           </form>
         </div>
       </section>
