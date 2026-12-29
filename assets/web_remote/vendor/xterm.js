@@ -24,6 +24,11 @@
       host.innerHTML = '';
       host.appendChild(this.screen);
       host.appendChild(row);
+      this.history = [];
+      this.historyIdx = -1;
+      this._lineBuf = '';
+      this._lines = [''];
+      this._lastChunk = '';
 
       this.input.addEventListener('keydown', (e) => {
         if (e.ctrlKey && e.key.toLowerCase() === 'c') {
@@ -32,6 +37,21 @@
         } else if (e.key === 'Tab') {
           e.preventDefault();
           this.onData && this.onData('\t');
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          if (this.history.length > 0 && this.historyIdx < this.history.length - 1) {
+            this.historyIdx++;
+            this.input.value = this.history[this.history.length - 1 - this.historyIdx];
+          }
+        } else if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          if (this.historyIdx > 0) {
+            this.historyIdx--;
+            this.input.value = this.history[this.history.length - 1 - this.historyIdx];
+          } else {
+            this.historyIdx = -1;
+            this.input.value = '';
+          }
         } else if (e.key === 'Enter') {
           e.preventDefault();
           this._submit();
@@ -43,6 +63,8 @@
 
     _submit() {
       const cmd = this.input.value;
+      if (cmd.trim()) this.history.push(cmd);
+      this.historyIdx = -1;
       this.input.value = '';
       this.onData && this.onData(cmd + '\n');
     }
@@ -55,21 +77,44 @@
 
     write(chunk) {
       if (!chunk) return;
-      const cleaned = String(chunk)
-        .replace(/\x1b\[[0-9;]*[A-Za-z]/g, '')
-        .replace(/\r\n/g, '\n')
-        .replace(/\r/g, '');
-      let out = this.screen.textContent;
+      const raw = String(chunk);
+      if (raw === this._lastChunk && raw.includes(' $ ')) return;
+      this._lastChunk = raw;
+      const cleaned = raw
+        .replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')
+        .replace(/\r\n/g, '\n');
+      let col = this._lines[this._lines.length - 1].length;
       for (let i = 0; i < cleaned.length; i++) {
         const ch = cleaned[i];
-        if (ch === '\b') out = out.slice(0, -1);
-        else out += ch;
+        if (ch === '\n') {
+          this._lines.push('');
+          col = 0;
+        } else if (ch === '\r') {
+          col = 0;
+        } else if (ch === '\b') {
+          if (col > 0) {
+            const cur = this._lines[this._lines.length - 1];
+            this._lines[this._lines.length - 1] =
+              cur.slice(0, col - 1) + cur.slice(col);
+            col--;
+          }
+        } else {
+          const cur = this._lines[this._lines.length - 1];
+          this._lines[this._lines.length - 1] =
+            cur.slice(0, col) + ch + cur.slice(col + 1);
+          col++;
+        }
       }
-      this.screen.textContent = out;
+      if (this._lines.length > 500) {
+        this._lines = this._lines.slice(this._lines.length - 500);
+      }
+      this.screen.textContent = this._lines.join('\n');
       this.screen.scrollTop = this.screen.scrollHeight;
     }
 
     clear() {
+      this._lines = [''];
+      this._lastChunk = '';
       this.screen.textContent = '';
     }
   }

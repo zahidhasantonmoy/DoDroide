@@ -9,6 +9,14 @@
   let lastSeenSeq = Number(localStorage.getItem('dodroide_last_seq') || '0');
   let activeGoal = null;
   let activeFilePath = null;
+  let activeFileHash = null;
+  let pendingConflictData = null;
+  let pendingChatApproval = null;
+  let activeGoalApprovals = [];
+  let lastSyncedSettings = {};
+  let cachedFilePaths = [];
+  let _reqSeq = 0;
+  const _pendingAcks = new Map();
   let activeTerminalId = null;
   let terminalSessions = [];
   let projectsCache = [];
@@ -81,9 +89,20 @@
   async function sendCommand(action, params) {
     setActivity(true);
     if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ type: 'command', action, params: params || {} }));
-      setTimeout(() => setActivity(false), 320);
-      return { ok: true };
+      const reqId = 'r_' + (++_reqSeq);
+      return await new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          _pendingAcks.delete(reqId);
+          setActivity(false);
+          resolve({ ok: false, status: 'timeout', message: 'Timed out waiting for phone: ' + action });
+        }, 15000);
+        _pendingAcks.set(reqId, (ack) => {
+          clearTimeout(timer);
+          setActivity(false);
+          resolve(ack);
+        });
+        ws.send(JSON.stringify({ type: 'command', reqId, action, params: params || {} }));
+      });
     }
     try {
       const res = await fetch('/api/command', {
@@ -92,7 +111,7 @@
         body: JSON.stringify({ action, params: params || {} }),
       });
       const data = await res.json();
-      if (!res.ok && data.message) showToast(data.message, 'warning');
+      if (!res.ok && data.message && data.status !== 'conflict') showToast(data.message, 'warning');
       return data;
     } finally {
       setActivity(false);
@@ -160,13 +179,101 @@
     const ind = $('chat-activity-indicator');
     if (ind) ind.classList.remove('hidden');
     if (mode === 'goal') {
-      await sendCommand('goal.start', { goal: text });
+      const ack = await sendCommand('goal.start', { goal: text });
+      if (!ack || !ack.ok) {
+        if (ind) ind.classList.add('hidden');
+        showToast((ack && ack.message) || 'Failed to start Goal', 'error');
+      }
     } else if (activeGoal && activeGoal.status === 'running') {
       await sendCommand('inbox.send', { message: text, urgent: false });
     } else {
-      await sendCommand('chat.send', { message: text, mode });
+      const ack = await sendCommand('chat.send', { message: text, mode });
+      if (!ack || !ack.ok) {
+        if (ind) ind.classList.add('hidden');
+        showToast((ack && ack.message) || 'Failed to send message', 'error');
+      }
     }
+    const ta = $('chat-input');
+    if (ta) ta.style.height = 'auto';
   });
+
+  // Auto-grow multiline composer + Enter submits / Shift+Enter newline + / & @ pickers (BUG-15).
+  const SLASH_CMDS = [
+    ['/init', 'Generate project context summary'],
+    ['/undo', 'Revert last agent file edit'],
+    ['/redo', 'Re-apply last undone edit'],
+    ['/compact', 'Compress chat history to save tokens'],
+    ['/pull', 'Pull latest commits'],
+    ['/commit', 'Stage and commit changes'],
+    ['/push', 'Push commit to remote'],
+    ['/connect', 'Connect GitHub or API keys'],
+    ['/browser', 'Run browser automation task'],
+    ['/plan', 'Switch to Plan mode'],
+    ['/learn', 'Save note to LEARNINGS.md'],
+    ['/clear', 'Clear current chat session'],
+  ];
+  function hideAutocomplete() {
+    const pop = $('composer-autocomplete');
+    if (pop) pop.classList.add('hidden');
+  }
+  function showAutocomplete(items, onPick) {
+    const pop = $('composer-autocomplete');
+    if (!pop) return;
+    if (!items.length) { pop.classList.add('hidden'); return; }
+    pop.innerHTML = '';
+    items.slice(0, 8).forEach(([label, desc]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'autocomplete-item';
+      const s1 = document.createElement('span');
+      s1.className = 'mono';
+      s1.textContent = label;
+      const s2 = document.createElement('span');
+      s2.className = 'muted small';
+      s2.textContent = desc || '';
+      b.appendChild(s1);
+      b.appendChild(s2);
+      b.onclick = () => { onPick(label); hideAutocomplete(); };
+      pop.appendChild(b);
+    });
+    pop.classList.remove('hidden');
+  }
+  const chatInputEl = $('chat-input');
+  if (chatInputEl) {
+    chatInputEl.addEventListener('input', () => {
+      chatInputEl.style.height = 'auto';
+      chatInputEl.style.height = Math.min(160, chatInputEl.scrollHeight) + 'px';
+      const val = chatInputEl.value;
+      const slashMatch = val.match(/^\/([a-z]*)$/i);
+      const atMatch = val.match(/@([^\s]*)$/);
+      if (slashMatch) {
+        const q = slashMatch[1].toLowerCase();
+        showAutocomplete(
+          SLASH_CMDS.filter(([c]) => c.slice(1).startsWith(q)),
+          (cmd) => { chatInputEl.value = cmd + ' '; chatInputEl.focus(); }
+        );
+      } else if (atMatch) {
+        const q = atMatch[1].toLowerCase();
+        const matches = cachedFilePaths
+          .filter((fp) => fp.toLowerCase().includes(q))
+          .map((fp) => ['@' + fp, 'file']);
+        showAutocomplete(matches, (token) => {
+          chatInputEl.value = val.replace(/@([^\s]*)$/, token + ' ');
+          chatInputEl.focus();
+        });
+      } else {
+        hideAutocomplete();
+      }
+    });
+    chatInputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') hideAutocomplete();
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        hideAutocomplete();
+        $('chat-form').dispatchEvent(new Event('submit', { cancelable: true }));
+      }
+    });
+  }
 
   $('mode-select').addEventListener('change', (e) => {
     const mode = e.target.value;
@@ -254,11 +361,58 @@
     box.classList.remove('hidden');
   });
 
-  $('code-save-btn').addEventListener('click', async () => {
+  async function saveActiveFile(forceOverwrite) {
     if (!activeFilePath || !editor) return;
-    await sendCommand('file.save', { path: activeFilePath, content: editor.getValue() });
-    showToast('Saved ' + activeFilePath);
-  });
+    const ack = await sendCommand('file.save', {
+      path: activeFilePath,
+      content: editor.getValue(),
+      expectedHash: activeFileHash,
+      forceOverwrite: !!forceOverwrite,
+    });
+    if (ack && ack.status === 'conflict') {
+      pendingConflictData = ack.data || {};
+      const cb = $('file-conflict-banner');
+      if (cb) cb.classList.remove('hidden');
+      showToast('Conflict detected: file changed on phone.', 'warning');
+      return;
+    }
+    if (ack && ack.ok) {
+      if (ack.data && ack.data.versionHash) activeFileHash = ack.data.versionHash;
+      const cb = $('file-conflict-banner');
+      if (cb) cb.classList.add('hidden');
+      pendingConflictData = null;
+      showToast('Saved ' + activeFilePath, 'success');
+    } else if (ack && ack.message) {
+      showToast(ack.message, 'error');
+    }
+  }
+  $('code-save-btn').addEventListener('click', () => saveActiveFile(false));
+  if ($('conflict-reload-btn')) {
+    $('conflict-reload-btn').addEventListener('click', async () => {
+      if (!activeFilePath) return;
+      const fd = await apiGet('/api/files/read?path=' + encodeURIComponent(activeFilePath));
+      activeFileHash = fd.versionHash || null;
+      editor && editor.setValue(fd.content || '');
+      $('file-conflict-banner').classList.add('hidden');
+      pendingConflictData = null;
+      showToast('Reloaded phone version of ' + activeFilePath, 'sync');
+    });
+  }
+  if ($('conflict-diff-btn')) {
+    $('conflict-diff-btn').addEventListener('click', () => {
+      if (!pendingConflictData) return;
+      const box = $('code-diff-preview');
+      box.textContent =
+        '--- phone (' + (pendingConflictData.diskHash || 'disk') + ')\n' +
+        (pendingConflictData.diskContent || '') +
+        '\n\n+++ web (unsaved)\n' +
+        (editor ? editor.getValue() : '');
+      box.classList.remove('hidden');
+    });
+  }
+  if ($('conflict-overwrite-btn')) {
+    $('conflict-overwrite-btn').addEventListener('click', () => saveActiveFile(true));
+  }
 
   $('code-ask-btn').addEventListener('click', () => {
     if (!activeFilePath) return;
@@ -303,6 +457,11 @@
 
   $('logs-search').addEventListener('input', renderLogs);
   $('logs-device-filter').addEventListener('change', renderLogs);
+  if ($('logs-export-chat-btn')) {
+    $('logs-export-chat-btn').addEventListener('click', () => {
+      window.open('/api/reports/chat.md?token=' + encodeURIComponent(token));
+    });
+  }
   $('logs-export-md-btn').addEventListener('click', () => {
     if (!activeGoal) { showToast('No active goal to export.'); return; }
     window.open('/api/reports/' + encodeURIComponent(activeGoal.id) + '.md?token=' + encodeURIComponent(token));
@@ -341,10 +500,15 @@
       ['editor.fimEnabled', $('setting-fim').checked],
       ['router.localFirst', $('setting-local-first').checked],
     ];
+    let sentCount = 0;
     for (const [k, v] of writes) {
-      await sendCommand('settings.write', { key: k, value: v });
+      if (lastSyncedSettings[k] !== v) {
+        await sendCommand('settings.write', { key: k, value: v });
+        lastSyncedSettings[k] = v;
+        sentCount++;
+      }
     }
-    showToast('All settings saved & synced to phone');
+    showToast(sentCount > 0 ? `Synced ${sentCount} changed setting(s) to phone` : 'No setting changes to sync');
   });
 
   $('setting-stop-wifi').addEventListener('change', (e) => {
@@ -419,6 +583,7 @@
 
   function applySettingsToDom(s) {
     if (!s) return;
+    Object.assign(lastSyncedSettings, s);
     if (s.theme && $('setting-theme')) $('setting-theme').value = s.theme;
     if (s.language && $('setting-lang')) {
       $('setting-lang').value = s.language;
@@ -456,9 +621,7 @@
         });
       }
       if (Array.isArray(data.settingsAudit)) {
-        data.settingsAudit.forEach((e) => {
-          if (!allLogs.find((x) => x.ts === e.ts && x.key === e.key)) allLogs.push(e);
-        });
+        data.settingsAudit.forEach((e) => pushUniqueLog(e));
         renderLogs();
       }
     } catch (_) {}
@@ -484,6 +647,9 @@
         list.appendChild(up);
       }
       (data.entries || []).forEach((item) => {
+        if (!item.isDir && !cachedFilePaths.includes(item.path)) {
+          cachedFilePaths.push(item.path);
+        }
         const li = document.createElement('li');
         li.textContent = (item.isDir ? '📁 ' : '📄 ') + item.path;
         li.style.cursor = 'pointer';
@@ -493,6 +659,10 @@
           } else {
             const fd = await apiGet('/api/files/read?path=' + encodeURIComponent(item.path));
             activeFilePath = fd.path;
+            activeFileHash = fd.versionHash || null;
+            pendingConflictData = null;
+            const cb = $('file-conflict-banner');
+            if (cb) cb.classList.add('hidden');
             $('editor-file-path').textContent = fd.path;
             $('code-diff-preview').classList.add('hidden');
             editor && editor.setValue(fd.content || '');
@@ -646,16 +816,115 @@
     }
   }
 
+  function updateChatMeta(meta) {
+    const bar = $('chat-meta-bar');
+    if (!bar || !meta) return;
+    const prov = meta.provider || '—';
+    const used = meta.tokenUsed || 0;
+    const budget = meta.tokenBudget || 0;
+    if (prov !== '—' || budget > 0) bar.classList.remove('hidden');
+    if ($('chat-provider-pill')) $('chat-provider-pill').textContent = 'Provider: ' + prov;
+    if ($('chat-context-pill')) $('chat-context-pill').textContent = budget > 0 ? `Tokens: ${used}/${budget}` : `Tokens: ${used}`;
+  }
+
+  function updateToolchainBanner(tc) {
+    const b = $('terminal-toolchain-banner');
+    if (!b || !tc) return;
+    const missing = [];
+    if (!tc.hasGit) missing.push('git');
+    if (!tc.hasPython) missing.push('python');
+    if (!missing.length) { b.classList.add('hidden'); return; }
+    b.innerHTML = '';
+    const strong = document.createElement('strong');
+    strong.textContent = 'Missing on-device runtime(s): ' + missing.join(', ') + '. ';
+    const span = document.createElement('span');
+    span.className = 'muted small';
+    span.textContent = 'Install Termux (or configure a remote shell) to run these tools on this phone.';
+    b.appendChild(strong);
+    b.appendChild(span);
+    b.classList.remove('hidden');
+  }
+
+  function renderChatApproval(pa) {
+    pendingChatApproval = pa || null;
+    const banner = $('chat-approval-banner');
+    if (banner) {
+      if (!pendingChatApproval) {
+        banner.classList.add('hidden');
+        banner.innerHTML = '';
+      } else {
+        banner.classList.remove('hidden');
+        banner.innerHTML = '';
+        const hdr = document.createElement('div');
+        hdr.className = 'panel-header';
+        const st = document.createElement('strong');
+        st.textContent = 'Approval needed: ' + (pendingChatApproval.toolName || 'tool');
+        const chip = document.createElement('span');
+        chip.className = 'chip chip-warning';
+        chip.textContent = 'Chat / Build';
+        hdr.appendChild(st);
+        hdr.appendChild(chip);
+        const desc = document.createElement('p');
+        desc.className = 'mono small';
+        desc.style.margin = '6px 0';
+        desc.textContent = pendingChatApproval.summary || '';
+        const actions = document.createElement('div');
+        actions.className = 'row-actions';
+        const okBtn = document.createElement('button');
+        okBtn.className = 'btn-primary';
+        okBtn.textContent = 'Approve';
+        okBtn.onclick = () => sendCommand('chat.approve', { approved: true });
+        const denyBtn = document.createElement('button');
+        denyBtn.className = 'btn-ghost';
+        denyBtn.textContent = 'Deny';
+        denyBtn.onclick = () => sendCommand('chat.approve', { approved: false });
+        actions.appendChild(okBtn);
+        actions.appendChild(denyBtn);
+        banner.appendChild(hdr);
+        banner.appendChild(desc);
+        banner.appendChild(actions);
+      }
+    }
+    renderApprovals(activeGoalApprovals);
+  }
+
   function renderApprovals(items) {
-    const pending = (items || []).filter((a) => !a.decision);
+    if (Array.isArray(items)) activeGoalApprovals = items;
+    const pending = activeGoalApprovals.filter((a) => !a.decision);
+    const totalPending = pending.length + (pendingChatApproval ? 1 : 0);
     const badge = $('approvals-count');
-    badge.textContent = String(pending.length);
-    badge.classList.toggle('hidden', pending.length === 0);
+    badge.textContent = String(totalPending);
+    badge.classList.toggle('hidden', totalPending === 0);
     const host = $('approvals-list');
     host.innerHTML = '';
-    if (pending.length === 0) {
-      host.innerHTML = '<div class="card muted small">No pending approvals.</div>';
+    if (totalPending === 0) {
+      host.innerHTML = '<div class="card muted small">All clear — No pending approvals or Tier-2 hard stops right now.</div>';
       return;
+    }
+    if (pendingChatApproval) {
+      const card = document.createElement('div');
+      card.className = 'card approval-banner';
+      const title = document.createElement('strong');
+      title.textContent = 'Approval needed: ' + (pendingChatApproval.toolName || 'tool');
+      const p = document.createElement('p');
+      p.className = 'mono small';
+      p.textContent = pendingChatApproval.summary || '';
+      const row = document.createElement('div');
+      row.className = 'row-actions';
+      const ok = document.createElement('button');
+      ok.className = 'btn-primary';
+      ok.textContent = 'Approve';
+      ok.onclick = () => sendCommand('chat.approve', { approved: true });
+      const deny = document.createElement('button');
+      deny.className = 'btn-ghost';
+      deny.textContent = 'Deny';
+      deny.onclick = () => sendCommand('chat.approve', { approved: false });
+      row.appendChild(ok);
+      row.appendChild(deny);
+      card.appendChild(title);
+      card.appendChild(p);
+      card.appendChild(row);
+      host.appendChild(card);
     }
     pending.forEach((a) => {
       const card = document.createElement('div');
@@ -676,6 +945,24 @@
         sendCommand('approval.resolve', { goalId: activeGoal && activeGoal.id, approvalId: a.id, approved: false });
       host.appendChild(card);
     });
+  }
+
+  function pushUniqueLog(entry) {
+    if (!entry) return;
+    const sig = `${entry.ts || ''}|${entry.source || entry.type || ''}|${entry.key || ''}|${entry.new || ''}|${entry.summary || ''}`;
+    if (allLogs.some((x) => `${x.ts || ''}|${x.source || x.type || ''}|${x.key || ''}|${x.new || ''}|${x.summary || ''}` === sig)) {
+      return;
+    }
+    allLogs.push(entry);
+  }
+
+  function renderUsageTierBar(goal) {
+    const tierBar = $('usage-tier-bar');
+    if (!tierBar) return;
+    const byTier = (goal && goal.tokens_by_tier) || {};
+    tierBar.innerHTML = ['strong', 'mid', 'cheap', 'local']
+      .map((t) => `<span class="chip chip-neutral">${t}: ${byTier[t] || 0}</span>`)
+      .join('');
   }
 
   function renderLogs() {
@@ -712,17 +999,21 @@
     if (ch === 'chat') {
       if (ev.type === 'mode' && p.mode) {
         $('mode-pill').textContent = p.mode.charAt(0).toUpperCase() + p.mode.slice(1);
+      } else if (ev.type === 'meta') {
+        updateChatMeta(p);
       } else {
         appendChat(p);
       }
     } else if (ch === 'goal') renderGoal(p.goal || p);
-    else if (ch === 'approvals') renderApprovals(p.items || []);
-    else if (ch === 'presence') {
+    else if (ch === 'approvals') {
+      if (ev.type === 'chat_approval') renderChatApproval(p.pending);
+      else renderApprovals(p.items || []);
+    } else if (ch === 'presence') {
       const pl = $('presence-label');
       if (pl) pl.textContent = (p.connectedCount || 1) + ' viewer(s)';
       const wl = $('wifi-label');
       if (wl && p.wifiSsid) wl.textContent = p.wifiSsid;
-      if (p.globalViewOnly !== undefined) $('view-only-toggle').checked = !!p.globalViewOnly;
+      if (p.globalViewOnly === true) $('view-only-toggle').checked = true;
     } else if (ch === 'browser') {
       if (p.url) $('browser-url').textContent = p.url;
       if (p.dataUrl) {
@@ -765,7 +1056,7 @@
         loadMaskedModels();
       }
     } else if (ch === 'logs') {
-      allLogs.push(p);
+      pushUniqueLog(p);
       if (p.warmup) updateWarmupPill(p.warmup);
       if (p.projects) {
         projectsCache = p.projects;
@@ -825,10 +1116,18 @@
           (data.backfill || []).forEach(handleEvent);
         } else if (data.type === 'event' && data.event) {
           handleEvent(data.event);
-        } else if (data.type === 'command_ack' && !data.ok && data.message) {
-          showToast(data.message, 'warning');
-          const ind = $('chat-activity-indicator');
-          if (ind) ind.classList.add('hidden');
+        } else if (data.type === 'command_ack') {
+          if (data.reqId && _pendingAcks.has(data.reqId)) {
+            const fn = _pendingAcks.get(data.reqId);
+            _pendingAcks.delete(data.reqId);
+            fn(data);
+          } else if (!data.ok && data.message) {
+            showToast(data.message, 'warning');
+          }
+          if (!data.ok && data.status !== 'conflict') {
+            const ind = $('chat-activity-indicator');
+            if (ind) ind.classList.add('hidden');
+          }
         }
       } catch (_) {}
     };
@@ -869,6 +1168,10 @@
       goalsCache = snap.goals || [];
       renderProjectsAndGoals();
       if (snap.activeGoal) renderGoal(snap.activeGoal);
+      else renderUsageTierBar(null);
+      if (snap.chatMeta) updateChatMeta(snap.chatMeta);
+      if (snap.pendingChatApproval !== undefined) renderChatApproval(snap.pendingChatApproval);
+      if (snap.toolchain) updateToolchainBanner(snap.toolchain);
       if (snap.settings) applySettingsToDom(snap.settings);
       if (snap.warmup) updateWarmupPill(snap.warmup);
       if (snap.rawAppConfig && $('config-raw-editor')) $('config-raw-editor').value = snap.rawAppConfig;
@@ -884,7 +1187,7 @@
       }
       if (Array.isArray(snap.chatMessages)) snap.chatMessages.forEach(appendChat);
       if (Array.isArray(snap.settingsAudit)) {
-        snap.settingsAudit.forEach((e) => allLogs.push(e));
+        snap.settingsAudit.forEach((e) => pushUniqueLog(e));
         renderLogs();
       }
       applyI18n();

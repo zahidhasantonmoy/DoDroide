@@ -54,6 +54,11 @@
     <main class="content">
       <!-- Chat -->
       <section id="tab-chat" class="tab-panel active">
+        <div id="chat-meta-bar" class="chat-meta-bar hidden">
+          <span id="chat-provider-pill" class="chip chip-neutral">Provider: —</span>
+          <span id="chat-context-pill" class="chip chip-neutral">Tokens: 0/0</span>
+        </div>
+        <div id="chat-approval-banner" class="approval-banner hidden"></div>
         <div id="goal-card-slot" class="card hidden"></div>
         <div id="chat-messages" class="chat-feed"></div>
         <div id="chat-activity-indicator" class="thinking-row hidden">
@@ -61,18 +66,21 @@
           <span id="chat-activity-text">Working on phone…</span>
         </div>
         <div id="inbox-chips" class="chips-row"></div>
-        <form id="chat-form" class="composer">
-          <select id="mode-select" name="mode" aria-label="Agent mode">
-            <option value="planning">Plan</option>
-            <option value="ask">Ask</option>
-            <option value="build" selected>Build</option>
-            <option value="goal">Goal</option>
-          </select>
-          <input id="chat-input" name="chat_message" type="text" placeholder="Ask DoDroide or type / for skills or @ to mention…" />
-          <button type="button" class="btn-ghost" id="chat-mic" title="Voice Planner / Dictation"><span class="ico" data-icon="mic"></span></button>
-          <button type="submit" class="btn-primary" id="chat-send"><span class="ico" data-icon="send"></span><span data-i18n="send">Send</span></button>
-          <button type="button" class="btn-ghost" id="chat-stop"><span class="ico" data-icon="stop"></span><span data-i18n="stop">Stop</span></button>
-        </form>
+        <div class="composer-wrap">
+          <div id="composer-autocomplete" class="autocomplete-popover hidden" role="listbox"></div>
+          <form id="chat-form" class="composer">
+            <select id="mode-select" name="mode" aria-label="Agent mode">
+              <option value="planning">Plan</option>
+              <option value="ask">Ask</option>
+              <option value="build" selected>Build</option>
+              <option value="goal">Goal</option>
+            </select>
+            <textarea id="chat-input" name="chat_message" rows="1" placeholder="Ask DoDroide or type / for skills or @ to mention… (Shift+Enter for newline)"></textarea>
+            <button type="button" class="btn-ghost" id="chat-mic" title="Voice Planner / Dictation"><span class="ico" data-icon="mic"></span></button>
+            <button type="submit" class="btn-primary" id="chat-send"><span class="ico" data-icon="send"></span><span data-i18n="send">Send</span></button>
+            <button type="button" class="btn-ghost" id="chat-stop"><span class="ico" data-icon="stop"></span><span data-i18n="stop">Stop</span></button>
+          </form>
+        </div>
       </section>
 
       <!-- Projects & Goals -->
@@ -126,9 +134,18 @@
               <div class="row-actions">
                 <button id="code-rename-btn" class="btn-ghost" type="button">Rename</button>
                 <button id="code-delete-btn" class="btn-ghost" type="button">Delete</button>
-                <button id="code-ask-btn" class="btn-ghost" type="button">Ask agent</button>
-                <button id="code-diff-btn" class="btn-ghost" type="button">Preview diff</button>
-                <button id="code-save-btn" class="btn-primary" type="button">Save</button>
+                <button id="code-ask-btn" class="btn-ghost" type="button" data-i18n="askAgent">Ask agent</button>
+                <button id="code-diff-btn" class="btn-ghost" type="button" data-i18n="previewDiff">Preview diff</button>
+                <button id="code-save-btn" class="btn-primary" type="button" data-i18n="save">Save</button>
+              </div>
+            </div>
+            <div id="file-conflict-banner" class="conflict-banner hidden">
+              <strong>File modified on phone since you opened it.</strong>
+              <span class="muted small"> Choose an action to avoid silent data loss.</span>
+              <div class="row-actions" style="margin-top:8px">
+                <button id="conflict-reload-btn" class="btn-ghost" type="button">Reload phone version</button>
+                <button id="conflict-diff-btn" class="btn-ghost" type="button">Preview diff</button>
+                <button id="conflict-overwrite-btn" class="btn-primary" type="button">Overwrite anyway</button>
               </div>
             </div>
             <div id="codemirror-host"></div>
@@ -139,6 +156,7 @@
 
       <!-- Terminal -->
       <section id="tab-terminal" class="tab-panel">
+        <div id="terminal-toolchain-banner" class="card warning-card hidden"></div>
         <div class="panel-header">
           <div id="terminal-tabs" class="row-actions"></div>
           <button id="terminal-new-btn" class="btn-primary" type="button">+ New shell</button>
@@ -151,10 +169,10 @@
         <div class="panel-header">
           <span id="browser-url" class="mono">about:blank</span>
           <div class="row-actions">
-            <button id="browser-pause-btn" class="btn-ghost" type="button">Pause</button>
-            <button id="browser-takeover-btn" class="btn-primary" type="button">Take over</button>
-            <button id="browser-stop-btn" class="btn-ghost" type="button">Stop</button>
-            <button id="browser-export-btn" class="btn-ghost" type="button">Save APIs</button>
+            <button id="browser-pause-btn" class="btn-ghost" type="button" disabled>Pause</button>
+            <button id="browser-takeover-btn" class="btn-primary" type="button" disabled data-i18n="takeOver">Take over</button>
+            <button id="browser-stop-btn" class="btn-ghost" type="button" disabled data-i18n="stop">Stop</button>
+            <button id="browser-export-btn" class="btn-ghost" type="button" disabled>Save APIs</button>
           </div>
         </div>
         <div class="grid-2">
@@ -217,12 +235,13 @@
           <h2>Logs &amp; Usage</h2>
           <div class="row-actions">
             <select id="logs-device-filter" name="logs_device_filter" aria-label="Filter by device">
-              <option value="all">All devices</option>
+              <option value="all" data-i18n="allDevices">All devices</option>
               <option value="phone">Phone</option>
             </select>
             <input id="logs-search" name="logs_search" type="search" placeholder="Search logs…" />
-            <button id="logs-export-md-btn" class="btn-ghost" type="button">Export .md</button>
-            <button id="logs-export-btn" class="btn-primary" type="button">Export .zip</button>
+            <button id="logs-export-chat-btn" class="btn-ghost" type="button">Export Chat .md</button>
+            <button id="logs-export-md-btn" class="btn-ghost" type="button" data-i18n="exportMd">Export .md</button>
+            <button id="logs-export-btn" class="btn-primary" type="button" data-i18n="exportZip">Export .zip</button>
           </div>
         </div>
         <div id="usage-tier-bar" class="chips-row"></div>
@@ -282,7 +301,7 @@
             <label class="toggle-row"><input id="setting-quiet" name="setting_quiet" type="checkbox" checked /> <span>Quiet hours (23:00–07:00)</span></label>
             <label class="toggle-row"><input id="setting-tts" name="setting_tts" type="checkbox" checked /> <span>Voice TTS enabled</span></label>
             <label class="toggle-row"><input id="setting-autolearn" name="setting_autolearn" type="checkbox" checked /> <span>Auto-learn (LEARNINGS.md)</span></label>
-            <label class="toggle-row"><input id="setting-fim" name="setting_fim" type="checkbox" /> <span>FIM ghost text autocomplete</span></label>
+            <label class="toggle-row"><input id="setting-fim" name="setting_fim" type="checkbox" /> <span>FIM ghost text autocomplete (Phone editor)</span></label>
             <label class="toggle-row"><input id="setting-local-first" name="setting_local_first" type="checkbox" checked /> <span>Router local-first on WiFi</span></label>
             <button id="setting-sync-btn" class="btn-primary" type="button" style="margin-top:8px">Save &amp; Sync All</button>
           </div>
@@ -293,9 +312,9 @@
             <p class="muted small">Raw API keys never leave the phone. Submit once to add/rotate.</p>
             <div id="models-masked-list" class="stack"></div>
             <form id="key-rotate-form" class="pair-form" style="margin-top:10px" autocomplete="off">
-              <input id="key-provider-input" name="key_provider" type="text" placeholder="Provider (e.g. freellm, gemini)" />
-              <input id="key-secret-input" name="key_secret" type="password" autocomplete="current-password" placeholder="Paste new API key (write-only)" />
-              <button id="key-rotate-btn" class="btn-primary" type="submit">Add / Rotate key</button>
+              <input id="key-provider-input" name="key_provider" type="text" autocomplete="off" placeholder="Provider (e.g. freellm, gemini)" />
+              <input id="key-secret-input" name="key_secret" type="password" autocomplete="new-password" placeholder="Paste new API key (write-only)" />
+              <button id="key-rotate-btn" class="btn-primary" type="submit" data-i18n="addKey">Add / Rotate key</button>
             </form>
           </div>
 
