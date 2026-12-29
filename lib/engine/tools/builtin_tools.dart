@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import '../../core/security/path_sandbox.dart';
 import 'tool_provider.dart';
 
@@ -285,7 +286,14 @@ class BuiltinTools {
     ToolContext ctx,
   ) async {
     final path = (args['path'] as String?) ?? '';
-    final content = await ctx.backend.readText(_scoped(ctx, path));
+    final String content;
+    try {
+      content = await ctx.backend.readText(_scoped(ctx, path));
+    } on FileSystemException {
+      return 'Error: File not found: $path';
+    } on StateError catch (e) {
+      return 'Error: ${e.message}';
+    }
     final lines = content.split('\n');
     final startLine = ((args['start_line'] as num?)?.toInt() ?? 1).clamp(
       1,
@@ -322,7 +330,12 @@ class BuiltinTools {
     ToolContext ctx,
   ) async {
     final rel = (args['path'] as String?) ?? '';
-    final entries = await ctx.backend.listEntries(_scoped(ctx, rel));
+    final List<dynamic> entries;
+    try {
+      entries = await ctx.backend.listEntries(_scoped(ctx, rel));
+    } on FileSystemException {
+      return 'Error: Directory not found: $rel';
+    }
     if (entries.isEmpty) return '(empty directory)';
     return entries
         .map((e) => '${e.isDirectory ? '[dir]' : '[file]'} ${e.name}')
@@ -350,7 +363,12 @@ class BuiltinTools {
     final startLine = (args['start_line'] as num?)?.toInt();
     final endLine = (args['end_line'] as num?)?.toInt();
     final full = _scoped(ctx, rel);
-    final original = await ctx.backend.readText(full);
+    final String original;
+    try {
+      original = await ctx.backend.readText(full);
+    } on FileSystemException {
+      return 'Error: File not found: $rel';
+    }
 
     // Tier 1: Exact match
     if (target.isNotEmpty && original.contains(target)) {

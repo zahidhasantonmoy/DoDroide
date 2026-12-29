@@ -6,6 +6,8 @@ import '../../core/performance/low_ram_profile.dart';
 import '../../engine/pc_mode/pc_mode_models.dart';
 import '../../platform/pty_channel.dart';
 import '../pc_mode/pc_mode_controller.dart';
+import '../projects/projects_controller.dart';
+import '../storage/storage_repository.dart';
 
 class TerminalTabSession {
   TerminalTabSession({
@@ -165,7 +167,20 @@ class TerminalController extends Notifier<TerminalState> {
       );
     } catch (_) {}
 
-    final spawned = await pty.createSession(id: id, cwd: cwd);
+    String? resolvedCwd = cwd;
+    if (resolvedCwd == null || resolvedCwd.isEmpty) {
+      final proj = ref
+          .read(projectsControllerProvider)
+          .valueOrNull
+          ?.activeProject;
+      final base = ref.read(storageControllerProvider).valueOrNull?.fastModeRootPath;
+      if (proj != null && proj.path.isNotEmpty) {
+        resolvedCwd = proj.path.startsWith('/')
+            ? proj.path
+            : (base != null && base.isNotEmpty ? '$base/${proj.path}' : null);
+      }
+    }
+    final spawned = await pty.createSession(id: id, cwd: resolvedCwd);
     if (!spawned) {
       terminal.write(
         'DoDroide PTY ready (connect Android device for live POSIX shell).\r\n',

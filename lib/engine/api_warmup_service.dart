@@ -259,10 +259,9 @@ class ApiWarmupController extends Notifier<ApiWarmupState> {
       };
       final res = await client.get(uri, headers: headers).timeout(probeTimeout);
       sw.stop();
-      // 200-299 = healthy; 404/405 still proves endpoint reachable (some OpenAI proxies omit /models).
-      final ok = (res.statusCode >= 200 && res.statusCode < 300) ||
-          res.statusCode == 404 ||
-          res.statusCode == 405;
+      // Strictly treat 2xx responses as healthy; 404/405 indicate a missing
+      // endpoint/model and must not inflate the healthy count (BUG-12).
+      final ok = res.statusCode >= 200 && res.statusCode < 300;
       return ApiProbeResult(
         providerName: ep.name,
         platform: ep.name,

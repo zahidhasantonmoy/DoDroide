@@ -205,8 +205,9 @@ Mode: PLAN (READ-ONLY).
       AgentMode.ask =>
         '''
 Mode: ASK (NO PROJECT TOOLS).
-- Answer questions about the project using conversation context and the repository map.
+- Answer questions about the project using conversation context and the Repository Map below.
 - Only `web_fetch` is available; do NOT attempt to read/write files or run commands.
+- Never claim the project is empty if files appear in the Repository Map below; if exact file contents are unavailable, state clearly that you can see the file exists in the map but cannot read its contents in Ask mode.
 ''',
       AgentMode.fast =>
         '\nMode: FAST. Inspect before editing, apply minimal surgical patches, and verify your changes.',
@@ -272,6 +273,7 @@ Mode: ASK (NO PROJECT TOOLS).
     var activeProviders = List<ProviderEndpoint>.from(providers);
     var mutatedCodeFiles = false;
     var verifyPrompted = false;
+    var emptyRetries = 0;
     String? lastFailureSig;
     var repeatFailureCount = 0;
     const codeExts = {
@@ -399,6 +401,47 @@ Mode: ASK (NO PROJECT TOOLS).
       }
 
       if (toolCalls.isEmpty) {
+        // Guard against silent premature completion with an empty assistant reply (BUG-04).
+        if (assistantText.trim().isEmpty && step < maxSteps) {
+          if (emptyRetries < 2) {
+            emptyRetries++;
+            if (activeProviders.length > 1) {
+              activeProviders = [
+                ...activeProviders.sublist(1),
+                activeProviders.first,
+              ];
+            }
+            onEvent(
+              AgentLoopEvent(
+                type: 'system',
+                text:
+                    'Empty response from ${resp.providerName} — retrying ($emptyRetries/2)…',
+              ),
+            );
+            messages.add({
+              'role': 'user',
+              'content':
+                  'Your previous reply was empty. Continue executing the remaining steps with tool calls, or clearly summarize what is completed and what is blocked.',
+            });
+            continue;
+          }
+          onEvent(
+            const AgentLoopEvent(
+              type: 'system',
+              text:
+                  'Run stopped: model returned repeated empty responses before completing the task.',
+            ),
+          );
+          await _logJournal(
+            sessionId,
+            JournalEventType.runCompleted,
+            step,
+            'Incomplete: repeated empty assistant responses',
+          );
+          return;
+        }
+        emptyRetries = 0;
+
         // Smart Auto-Verify only when real source-code files were modified
         if (mutatedCodeFiles &&
             !verifyPrompted &&
@@ -415,6 +458,19 @@ Mode: ASK (NO PROJECT TOOLS).
           continue;
         }
 
+        // If Plan mode truncated inside an unclosed ```dodroide-plan fence, emit a clear notice (BUG-11).
+        if (mode == AgentMode.planning &&
+            assistantText.contains('```dodroide-plan') &&
+            '```'.allMatches(assistantText).length.isOdd) {
+          onEvent(
+            const AgentLoopEvent(
+              type: 'system',
+              text:
+                  'Note: Plan reply reached output length limit before closing; inspect saved active_plan.json or ask to continue.',
+            ),
+          );
+        }
+
         await _logJournal(
           sessionId,
           JournalEventType.runCompleted,
@@ -423,6 +479,7 @@ Mode: ASK (NO PROJECT TOOLS).
         );
         return;
       }
+      emptyRetries = 0;
 
       messages.add({
         'role': 'assistant',

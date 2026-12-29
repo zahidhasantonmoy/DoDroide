@@ -107,27 +107,51 @@ class ContextCompactor {
     }
 
     final systemMsgs = messages.where((m) => m['role'] == 'system').toList();
-    final nonSystem = messages.where((m) => m['role'] != 'system').toList();
+    final nonSystem = messages
+        .where(
+          (m) =>
+              m['role'] != 'system' &&
+              ((m['content']?.toString().trim().isNotEmpty ?? false) ||
+                  m['tool_calls'] != null),
+        )
+        .toList();
     if (nonSystem.length <= keepRecentMessages) {
       return CompactionResult(
-        messages: messages,
+        messages: [...systemMsgs, ...nonSystem],
         tokensBefore: before,
-        tokensAfter: before,
-        compactedCount: 0,
+        tokensAfter: estimateTokens([...systemMsgs, ...nonSystem]),
+        compactedCount: messages.length - (systemMsgs.length + nonSystem.length),
       );
     }
 
-    final splitIdx = nonSystem.length - keepRecentMessages;
+    var splitIdx = nonSystem.length - keepRecentMessages;
+    // Prefer starting recentTurns at a user message boundary so we never keep
+    // an orphaned assistant/tool reply without its originating prompt.
+    while (splitIdx > 0 && nonSystem[splitIdx]['role'] != 'user') {
+      splitIdx--;
+    }
+    if (splitIdx == 0) {
+      splitIdx = nonSystem.length - keepRecentMessages;
+    }
     final oldTurns = nonSystem.sublist(0, splitIdx);
     final recentTurns = nonSystem.sublist(splitIdx);
 
     final summaryBuf = StringBuffer()..writeln('<compacted_context>');
     for (final m in oldTurns) {
       final role = m['role'] ?? 'msg';
-      final raw = (m['content'] ?? '')
-          .toString()
-          .replaceAll(RegExp(r'\s+'), ' ')
-          .trim();
+      final rawText = (m['content'] ?? '').toString();
+      final lower = rawText.toLowerCase();
+      final isHtmlDump =
+          role == 'tool' &&
+          rawText.length > 300 &&
+          (lower.contains('<!doctype html') || lower.contains('<html'));
+      if (isHtmlDump) {
+        summaryBuf.writeln(
+          '- [$role] [HTML page omitted — ${rawText.length} chars]',
+        );
+        continue;
+      }
+      final raw = rawText.replaceAll(RegExp(r'\s+'), ' ').trim();
       final clipped = raw.length > 140 ? '${raw.substring(0, 140)}…' : raw;
       if (clipped.isNotEmpty) {
         summaryBuf.writeln('- [$role] $clipped');
