@@ -1,0 +1,30 @@
+﻿--------- beginning of system
+12-29 10:24:07.044 11763 11763 I Quality : ActivityThread: activityStart delay 1263 com.dodroide.app 11763
+12-29 10:24:07.073 11763 11763 I Quality : ActivityThread: activityLifecycle delay 1293 com.dodroide.app 11763
+12-29 10:24:07.075 11763 31421 I Quality : Blocked msg = Package name: com.dodroide.app [ schedGroup: 5 schedPolicy: 0 ] process the message: { when=-1s315ms what=159 target=android.app.ActivityThread$H obj=android.app.servertransaction.ClientTransaction@32fde120 } took 1293 ms
+12-29 10:24:07.462 11763 11763 I Quality : Skipped: false 23 cost 395.97836 refreshRate 16596633 bit true processName com.dodroide.app
+12-29 10:24:07.495 11763 11763 V ZoomWindowDecorView: setLastReportedMergedConfiguration mZoomDisplayHeight: 2400 getDecorView.77362802
+12-29 10:24:10.602 11763 11763 I Quality : Skipped: false 188 cost 3121.2734 refreshRate 16598151 bit true processName com.dodroide.app
+12-29 10:24:10.643 11763 19433 I Quality : TaskTrackInfo {"Pkg":com.dodroide.app,"Window":com.dodroide.app.MainActivity,"Type":1,"Action":10,"Cost":4837,"FV":16,"JC":16-3139-3120-1-0-0-0-0-11-1-9-0-0-0-0-0-0-0-1-0-4819-3554-996608748-1538,"SF":no-need,"UITid":11763,"RTid":31426} TTI:Access fail
+12-29 10:24:10.772 11763 11763 I Quality : Skipped: false 4 cost 71.2808 refreshRate 16598695 bit true processName com.dodroide.app
+12-29 10:24:10.885 11763 11763 I Quality : Skipped: false 3 cost 51.311066 refreshRate 16602297 bit true processName com.dodroide.app
+12-29 10:24:17.437 11763 11763 I Quality : Skipped: false 7 cost 130.0907 refreshRate 16596750 bit true processName com.dodroide.app
+12-29 10:24:18.816 11763 11763 I Quality : Skipped: false 6 cost 114.7877 refreshRate 16594603 bit true processName com.dodroide.app
+12-29 10:24:21.776 11763 11763 I Quality : Skipped: false 6 cost 103.98641 refreshRate 16595975 bit true processName com.dodroide.app
+12-29 10:24:24.748 11763 11763 I Quality : Skipped: false 1 cost 22.35349 refreshRate 16596425 bit true processName com.dodroide.app
+12-29 10:25:20.553 11763 11763 I Quality : Skipped: false 1 cost 26.445435 refreshRate 16596878 bit true processName com.dodroide.app
+--------- beginning of main
+12-29 10:26:20.940 11763 19433 D VRI[MainActivity]: dispatchAppVisibility visible:false
+12-29 10:26:21.036 11763 11763 D VRI[MainActivity]: setWindowStopped stopped:true
+12-29 10:26:21.040 11763 11763 I SurfaceView: 261185339 surfaceDestroyed
+12-29 10:26:21.479 11763  2694 D BufferQueueProducer: [SurfaceView[com.dodroide.app/com.dodroide.app.MainActivity]#17(BLAST Consumer)17](id:2df300000011,api:1,p:11763,c:11763) disconnect: api 1
+12-29 10:26:21.482 11763 11763 D BufferQueueProducer: [SurfaceView[com.dodroide.app/com.dodroide.app.MainActivity]#17(BLAST Consumer)17](id:2df300000011,api:0,p:-1,c:11763) disconnect: api -1
+12-29 10:26:21.482 11763 11763 D BufferQueueConsumer: [SurfaceView[com.dodroide.app/com.dodroide.app.MainActivity]#17(BLAST Consumer)17](id:2df300000011,api:0,p:-1,c:11763) disconnect
+12-29 10:26:21.499 11763 11763 D VRI[MainActivity]: onFocusEvent false
+12-29 10:26:21.512 11763 11763 D ViewRootImplExtImpl: onDisplayChanged 0 for VRI android.view.ViewRootImpl@63787be
+12-29 10:26:21.515 11763 31426 D BufferQueueProducer: [VRI[MainActivity]#16(BLAST Consumer)16](id:2df300000010,api:1,p:11763,c:11763) disconnect: api 1
+12-29 10:26:21.516 11763 31426 D BufferQueueConsumer: [VRI[MainActivity]#16(BLAST Consumer)16](id:2df300000010,api:0,p:-1,c:11763) disconnect
+12-29 10:26:25.688 11763 11763 D ViewRootImplExtImpl: onDisplayChanged 0 for VRI android.view.ViewRootImpl@63787be
+12-29 10:26:27.564 11763 11763 D ViewRootImplExtImpl: onDisplayChanged 0 for VRI android.view.ViewRootImpl@63787be
+12-29 10:26:30.678 11763 11763 D ViewRootImplExtImpl: onDisplayChanged 0 for VRI android.view.ViewRootImpl@63787be
+12-29 10:26:31.722 11763 11763 D ViewRootImplExtImpl: onDisplayChanged 0 for VRI android.view.ViewRootImpl@63787be

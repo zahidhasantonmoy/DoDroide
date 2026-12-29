@@ -1,0 +1,152 @@
+﻿=== PHASE 0 CONFIG & SESSION METADATA (NON-SECRET) ===
+--- config.json ---
+{
+  "configVersion": 1,
+  "app": {
+    "theme": "dark",
+    "language": "en",
+    "fontScale": 1.0,
+    "appLock": {
+      "enabled": false,
+      "method": "biometric"
+    }
+  },
+  "server": {
+    "engine": "embedded",
+    "host": "127.0.0.1",
+    "port": 4096,
+    "autoStart": true,
+    "healthIntervalSec": 30
+  },
+  "storage": {
+    "mode": "fastMode",
+    "root": "/storage/emulated/0/DoDroide",
+    "fastMode": true
+  },
+  "editor": {
+    "fontSize": 14,
+    "tabSize": 2,
+    "wordWrap": true,
+    "autoSave": true
+  },
+  "router": {
+    "configFile": "router.json",
+    "defaultModel": "auto",
+    "retryBackoffSec": [
+      2,
+      5,
+      15
+    ]
+  },
+  "permissions": {
+    "configFile": "permissions.json",
+    "preset": "askRisky"
+  },
+  "background": {
+    "keepAlive": true,
+    "foregroundService": true,
+    "notifyOnDone": true,
+    "notifyOnApproval": true
+  },
+  "guard": {
+    "secretScan": true,
+    "blockedPaths": [
+      ".env",
+      "**/secrets/**",
+      "**/*.pem",
+      "**/id_rsa"
+    ],
+    "redactSecretsInChat": true
+  },
+  "sync": {
+    "autoPullOnOpen": false,
+    "autoPushOnFinish": false,
+    "deviceName": "phone"
+  },
+  "privacy": {
+    "sendTelemetry": false
+  }
+}
+--- permissions.json ---
+{
+  "configVersion": 2,
+  "preset": "askRisky",
+  "tools": {
+    "read_file": "allow",
+    "list_dir": "allow",
+    "search_files": "allow",
+    "write_file": "ask",
+    "edit_file": "ask",
+    "run_command": "ask",
+    "web_fetch": "allow",
+    "browser_open": "allow",
+    "browser_type": "ask",
+    "browser_submit": "ask",
+    "browser_login": "ask",
+    "browser_payment": "deny",
+    "browser_delete_account": "deny"
+  },
+  "allowedCommands": [
+    "ls",
+    "cat",
+    "pwd",
+    "git status",
+    "git diff"
+  ],
+  "blockedCommands": [
+    "rm -rf /",
+    "mkfs",
+    "dd if="
+  ],
+  "mcp": {
+    "default": "ask",
+    "servers": {}
+  }
+}
+--- router.json ---
+{
+  "configVersion": 1,
+  "baseUrl": "https://api.openai.com/v1",
+  "unifiedKeyRef": "app-secure-store:unified",
+  "providers": [
+    {
+      "name": "provider-a",
+      "model": "auto",
+      "status": "active"
+    },
+    {
+      "name": "provider-b",
+      "model": "fallback",
+      "status": "backup"
+    }
+  ],
+  "fallbackOrder": [
+    "provider-a",
+    "provider-b"
+  ],
+  "planningModel": "auto",
+  "contextWindowTokens": 128000,
+  "limits": {
+    "maxRetries": 3,
+    "cooldownOnRateLimitSec": 60
+  }
+}
+--- logs dir ---
+total 6
+drwxrwx--x  2 u0_a510 sdcard_rw 3488 2026-12-27 18:17 .
+drwxrwx--x 11 u0_a510 sdcard_rw 3488 2026-12-27 18:28 ..
+--- key_pool.json structure/secret check (counts only, NO VALUES) ---
+0
+361 /sdcard/Android/data/com.dodroide.app/files/DoDroide/app/key_pool.json
+--- Existing goals/sessions in projects ---
+/sdcard/Android/data/com.dodroide.app/files/DoDroide/projects
+/sdcard/Android/data/com.dodroide.app/files/DoDroide/projects/retest-counter
+/sdcard/Android/data/com.dodroide.app/files/DoDroide/projects/retest-counter/skills
+/sdcard/Android/data/com.dodroide.app/files/DoDroide/projects/retest-counter/.codingagent
+/sdcard/Android/data/com.dodroide.app/files/DoDroide/projects/retest-counter/.codingagent/sessions
+/sdcard/Android/data/com.dodroide.app/files/DoDroide/projects/retest-counter/.codingagent/snapshots
+/sdcard/Android/data/com.dodroide.app/files/DoDroide/projects/retest-counter/.codingagent/artifacts
+/sdcard/Android/data/com.dodroide.app/files/DoDroide/projects/retest-counter/.codingagent/context
+/sdcard/Android/data/com.dodroide.app/files/DoDroide/projects/retest-counter/.codingagent/project.json
+/sdcard/Android/data/com.dodroide.app/files/DoDroide/projects/retest-counter/AGENTS.md
+/sdcard/Android/data/com.dodroide.app/files/DoDroide/projects/retest-counter/README.md

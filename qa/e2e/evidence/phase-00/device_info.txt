@@ -1,0 +1,660 @@
+﻿=== PHASE 0 CAPTURE: 2026-12-29T10:24:48.4253027+06:00 ===
+--- adb devices -l ---
+List of devices attached
+35de595c               device product:CPH2365 model:CPH2365 device:OP4F11L1 transport_id:2
+adb-35de595c-5ek01c._adb-tls-connect._tcp device product:CPH2365 model:CPH2365 device:OP4F11L1 transport_id:1
+
+--- ro.product.model ---
+CPH2365
+--- ro.product.manufacturer ---
+OPPO
+--- ro.build.version.release ---
+13
+--- ro.build.version.sdk ---
+33
+--- real phone vs emulator ---
+
+qcom
+OPPO
+--- dumpsys battery ---
+  status: 2
+  level: 95
+  temperature: 304
+--- /proc/meminfo ---
+MemTotal:        7824536 kB
+MemFree:           84336 kB
+MemAvailable:    2887196 kB
+--- df -h /data ---
+/dev/block/dm-59 108G  71G   37G  66% /data/user/0
+--- ip addr show wlan0 ---
+    inet 192.168.68.122/24 brd 192.168.68.255 scope global dynamic wlan0
+--- pm list packages dodroide ---
+package:com.dodroide.app
+--- dumpsys package com.dodroide.app ---
+    versionCode=1 minSdk=26 targetSdk=35
+    versionName=1.0.0
+--- notification permission ---
+      android.permission.POST_NOTIFICATIONS
+      android.permission.FOREGROUND_SERVICE: granted=true
+      android.permission.RECEIVE_BOOT_COMPLETED: granted=true
+      android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS: granted=true
+      android.permission.INTERNET: granted=true
+      android.permission.ACCESS_NETWORK_STATE: granted=true
+      android.permission.USE_FINGERPRINT: granted=true
+      android.permission.ACCESS_WIFI_STATE: granted=true
+      android.permission.USE_BIOMETRIC: granted=true
+      com.dodroide.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION: granted=true
+      android.permission.WAKE_LOCK: granted=true
+        android.permission.POST_NOTIFICATIONS: granted=true, flags=[ USER_SET|USER_SENSITIVE_WHEN_GRANTED|USER_SENSITIVE_WHEN_DENIED]
+        android.permission.RECORD_AUDIO: granted=false, flags=[ USER_SENSITIVE_WHEN_GRANTED|USER_SENSITIVE_WHEN_DENIED]
+        android.permission.POST_NOTIFICATIONS: granted=false
+        android.permission.RECORD_AUDIO: granted=false
+--- running services ---
+  * ServiceRecord{988f899 u0 com.dodroide.app/.service.PcModeService}
+    intent={cmp=com.dodroide.app/.service.PcModeService}
+    infoAllowStartForeground=[callingPackage: com.dodroide.app; callingUid: 10510; uidState: TOP ; intent: Intent { cmp=com.dodroide.app/.service.PcModeService (has extras) }; code:PROC_STATE_TOP; tempAllowListReason:<null>; targetSdkVersion:35; callerTargetSdkVersion:35; startForegroundCount:0; bindFromPackage:null]
+    isForeground=true foregroundId=1003 foregroundNoti=Notification(channel=dodroide_pc_mode shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x6a color=0x00000000 actions=2 vis=PRIVATE)
+  * ServiceRecord{548e387 u0 com.dodroide.app/.service.EngineForegroundService}
+    intent={cmp=com.dodroide.app/.service.EngineForegroundService}
+    infoAllowStartForeground=[callingPackage: com.dodroide.app; callingUid: 10510; uidState: TOP ; intent: Intent { cmp=com.dodroide.app/.service.EngineForegroundService (has extras) }; code:PROC_STATE_TOP; tempAllowListReason:<broadcast:1000:android.intent.action.MY_PACKAGE_REPLACED,reason:,reasonCode:PACKAGE_REPLACED,duration:20000,callingUid:1000>; targetSdkVersion:35; callerTargetSdkVersion:35; startForegroundCount:0; bindFromPackage:null]
+    isForeground=true foregroundId=1001 foregroundNoti=Notification(channel=dodroide_running shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x6a color=0x00000000 actions=2 vis=PRIVATE)
+--- listening tcp sockets ---
+State       Recv-Q Send-Q Local Address:Port               Peer Address:Port              
+Active Internet connections (only servers)
+Proto Recv-Q Send-Q Local Address           Foreign Address         State      
+tcp        0     22 0.0.0.0:50041           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:50010           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:40250           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:50011           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:50012           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:41116           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:50013           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:41789           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:50014           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:50015           0.0.0.0:*               UNKNOWN    
+tcp        0      0 127.0.0.1:4096          0.0.0.0:*               LISTEN     
+tcp        0     22 0.0.0.0:50048           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:50049           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:50050           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:41474           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:50051           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:40708           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:50022           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:42982           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:50023           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:44391           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:50024           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:50025           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:41675           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:50028           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:50060           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:42732           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:50029           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:50061           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:41293           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:43309           0.0.0.0:*               UNKNOWN    
+tcp        0      0 192.168.68.122:8718     0.0.0.0:*               LISTEN     
+tcp        0     22 0.0.0.0:50030           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:50031           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:50032           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:50033           0.0.0.0:*               UNKNOWN    
+tcp        0      0 127.0.0.1:38871         0.0.0.0:*               LISTEN     
+tcp        0     22 0.0.0.0:50040           0.0.0.0:*               UNKNOWN    
+tcp        0     22 0.0.0.0:40216           0.0.0.0:*               UNKNOWN    
+tcp        0     65 192.168.0.139:48900     34.102.215.99:443       LAST_ACK   
+tcp        0     75 192.168.68.113:38244    57.144.142.3:443        FIN_WAIT1  
+tcp        0      1 192.168.68.113:41732    172.217.118.4:443       FIN_WAIT1  
+tcp        0      1 192.168.0.139:48224     142.251.151.7:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:46662     172.217.113.4:443       FIN_WAIT1  
+tcp        0     75 192.168.68.113:39148    57.144.42.3:443         FIN_WAIT1  
+tcp        0      1 192.168.68.112:45618    142.251.43.37:443       FIN_WAIT1  
+tcp        0   2254 192.168.68.114:46518    57.144.144.145:443      FIN_WAIT1  
+tcp        0      1 10.137.45.193:45526     142.251.153.7:443       FIN_WAIT1  
+tcp        0   1483 10.22.86.157:41019      57.144.141.135:443      FIN_WAIT1  
+tcp        0      0 192.168.68.122:45786    34.36.133.15:443        TIME_WAIT  
+tcp        0      1 192.168.0.139:44272     47.79.121.194:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:49662     192.178.158.136:443     FIN_WAIT1  
+tcp        0   1534 192.168.68.116:48878    57.144.142.145:443      FIN_WAIT1  
+tcp        0      1 192.168.0.104:48752     142.251.153.8:443       FIN_WAIT1  
+tcp       73      0 192.168.68.122:45354    172.217.117.4:443       ESTABLISHED
+tcp        0      1 192.168.68.113:42774    2.19.212.235:443        FIN_WAIT1  
+tcp        0    451 192.168.0.139:42724     23.55.235.104:443       FIN_WAIT1  
+tcp        0      1 192.168.0.175:40148     172.217.116.4:443       FIN_WAIT1  
+tcp        0     67 192.168.0.139:42634     199.103.24.2:443        FIN_WAIT1  
+tcp        0      1 192.168.0.104:44752     172.217.115.4:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:46634     172.217.112.4:443       FIN_WAIT1  
+tcp        0   1534 192.168.68.112:38182    57.144.142.145:443      FIN_WAIT1  
+tcp        0      1 192.168.0.101:47872     142.251.154.7:443       FIN_WAIT1  
+tcp        0      1 192.168.68.112:45284    142.251.156.7:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:48252     172.217.112.4:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:48254     172.217.112.4:443       FIN_WAIT1  
+tcp        0      1 192.168.0.139:42632     199.103.24.2:443        FIN_WAIT1  
+tcp        0    518 192.168.0.139:42766     199.103.24.2:443        FIN_WAIT1  
+tcp        0    664 192.168.0.139:39930     23.212.164.72:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:44772     172.217.115.4:443       FIN_WAIT1  
+tcp        0      1 192.168.68.113:41654    192.178.173.113:443     FIN_WAIT1  
+tcp        0      0 192.168.68.122:48436    57.144.144.3:443        ESTABLISHED
+tcp        0    518 192.168.0.139:42764     199.103.24.2:443        FIN_WAIT1  
+tcp        0      1 192.168.0.175:49044     172.217.118.4:443       FIN_WAIT1  
+tcp        0   7540 192.168.68.114:38858    71.18.199.247:443       FIN_WAIT1  
+tcp        0    251 10.175.189.7:43500      16.15.51.72:443         LAST_ACK   
+tcp        0    334 192.168.68.111:38410    172.217.119.4:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:40520     151.101.1.91:443        FIN_WAIT1  
+tcp        0      1 10.137.45.193:40396     172.217.116.4:443       FIN_WAIT1  
+tcp        0   2970 192.168.0.139:46598     34.102.215.99:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:46126     172.217.118.4:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:39332     142.250.66.14:443       FIN_WAIT1  
+tcp        0      1 192.168.0.175:40354     172.217.115.4:443       FIN_WAIT1  
+tcp        0      1 192.168.68.112:42264    172.217.114.4:443       FIN_WAIT1  
+tcp        0      0 192.168.68.122:38700    104.21.34.87:443        TIME_WAIT  
+tcp        0      1 192.168.0.104:48128     142.251.154.119:443     LAST_ACK   
+tcp        0   2257 192.168.68.121:49824    172.217.114.4:443       FIN_WAIT1  
+tcp        0     36 192.168.0.139:42942     154.85.74.169:443       FIN_WAIT1  
+tcp        0      1 10.172.147.58:46360     172.217.114.4:443       FIN_WAIT1  
+tcp        0      1 192.168.68.113:41728    172.217.118.4:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:37200     142.251.222.142:443     FIN_WAIT1  
+tcp        0     25 100.118.168.38:38170    57.144.220.145:443      FIN_WAIT1  
+tcp        0      1 192.168.68.112:45286    142.251.156.7:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:46626     172.217.112.4:443       FIN_WAIT1  
+tcp        1      1 10.22.124.252:39319     57.144.141.201:3478     LAST_ACK   
+tcp        0   1534 192.168.68.121:45718    57.144.142.145:443      FIN_WAIT1  
+tcp        0   4726 192.168.68.111:39578    57.144.142.145:443      FIN_WAIT1  
+tcp        0      1 192.168.0.175:42284     172.217.118.4:443       FIN_WAIT1  
+tcp        0      1 10.175.189.7:41234      104.20.25.225:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:44996     142.251.154.1:443       FIN_WAIT1  
+tcp        0      1 192.168.68.111:39856    142.251.152.1:443       FIN_WAIT1  
+tcp        0      1 192.168.0.139:41808     57.144.142.141:443      FIN_WAIT1  
+tcp        0   1534 192.168.68.114:48080    57.144.142.145:443      FIN_WAIT1  
+tcp        0   1745 192.168.68.111:37278    172.217.115.4:443       FIN_WAIT1  
+tcp        0   1534 192.168.68.111:47144    57.144.142.145:443      FIN_WAIT1  
+tcp        0      1 192.168.0.175:49046     172.217.118.4:443       FIN_WAIT1  
+tcp        0    251 10.175.189.7:46760      16.15.53.6:443          LAST_ACK   
+tcp        0      1 192.168.0.104:37944     192.178.41.6:443        FIN_WAIT1  
+tcp        0      1 192.168.0.104:45536     142.251.155.7:443       FIN_WAIT1  
+tcp        0      1 192.168.0.139:38188     23.212.164.41:443       FIN_WAIT1  
+tcp        0    664 192.168.0.139:39934     23.212.164.72:443       FIN_WAIT1  
+tcp        0   1534 100.107.48.188:42070    57.144.144.145:443      FIN_WAIT1  
+tcp        0     81 192.168.68.114:38870    71.18.199.247:443       FIN_WAIT1  
+tcp        0      1 192.168.68.114:45274    172.217.113.4:443       FIN_WAIT1  
+tcp        0      1 10.137.45.193:44738     172.64.146.215:443      FIN_WAIT1  
+tcp        0      1 192.168.0.139:44270     47.79.121.194:443       FIN_WAIT1  
+tcp        0    518 192.168.0.139:39184     34.96.106.127:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:45188     172.217.115.4:443       FIN_WAIT1  
+tcp        0    518 10.98.76.13:49288       34.102.215.99:443       FIN_WAIT1  
+tcp        0     25 192.168.0.139:41562     23.212.164.16:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:46686     172.217.118.4:443       FIN_WAIT1  
+tcp        0      1 192.168.0.139:44268     47.79.121.194:443       FIN_WAIT1  
+tcp        0      1 192.168.68.115:45808    142.251.151.8:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:49580     47.79.121.194:443       FIN_WAIT1  
+tcp        0      1 192.168.68.113:45246    142.251.151.119:443     LAST_ACK   
+tcp        0      1 192.168.68.113:44692    142.251.153.119:443     LAST_ACK   
+tcp        0    664 192.168.0.139:39936     23.212.164.72:443       FIN_WAIT1  
+tcp        0   6898 192.168.0.104:38844     172.217.119.4:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:48338     151.101.129.91:443      FIN_WAIT1  
+tcp        0      1 192.168.0.104:45240     172.217.118.4:443       FIN_WAIT1  
+tcp        0      0 192.168.68.122:47508    104.18.2.115:443        TIME_WAIT  
+tcp        0      1 10.175.189.7:41346      104.20.25.225:443       FIN_WAIT1  
+tcp        0      0 192.168.68.122:45258    142.250.146.121:443     TIME_WAIT  
+tcp        0      1 192.168.0.104:44926     172.217.118.4:443       FIN_WAIT1  
+tcp        0      1 192.168.0.175:47814     142.251.150.7:443       FIN_WAIT1  
+tcp        0      1 192.168.0.139:39054     199.103.24.4:443        FIN_WAIT1  
+tcp        0      1 192.168.68.114:47302    104.18.41.41:443        FIN_WAIT1  
+tcp        0      1 192.168.0.104:42436     172.217.119.4:443       FIN_WAIT1  
+tcp        1      1 192.168.0.139:47022     23.212.164.154:443      LAST_ACK   
+tcp        0      1 192.168.0.175:41108     142.250.77.133:443      FIN_WAIT1  
+tcp        0   1809 192.168.68.111:37274    172.217.115.4:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:42346     192.178.134.17:443      FIN_WAIT1  
+tcp        0      1 192.168.68.113:37870    142.251.152.155:443     FIN_WAIT1  
+tcp        0   6253 192.168.68.114:48882    34.128.134.242:443      FIN_WAIT1  
+tcp        0      1 172.16.201.193:48100    172.217.115.4:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:46510     142.251.157.120:443     FIN_WAIT1  
+tcp        0      1 192.168.0.104:46192     172.64.146.215:443      FIN_WAIT1  
+tcp        0      1 192.168.0.139:42636     199.103.24.2:443        FIN_WAIT1  
+tcp        0    137 100.78.27.197:43815     57.144.87.135:8080      FIN_WAIT1  
+tcp        0    518 192.168.0.139:39180     34.96.106.127:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:38654     142.251.150.1:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:40252     142.251.157.1:443       FIN_WAIT1  
+tcp        0      0 192.168.68.122:46482    172.64.149.20:443       TIME_WAIT  
+tcp        0      1 192.168.0.175:47816     142.251.150.7:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:45762     142.250.66.14:443       FIN_WAIT1  
+tcp        0   1538 192.168.0.139:45350     57.144.142.3:443        FIN_WAIT1  
+tcp        0      1 192.168.68.117:45858    172.217.114.4:443       FIN_WAIT1  
+tcp        0      1 192.168.0.139:46214     151.101.193.91:443      FIN_WAIT1  
+tcp        0   1355 192.168.68.121:45724    57.144.142.145:443      FIN_WAIT1  
+tcp        0      1 192.168.0.175:40352     172.217.115.4:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:40370     23.223.245.48:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:44014     142.251.223.229:443     FIN_WAIT1  
+tcp        0      0 192.168.68.122:45592    104.18.38.236:443       TIME_WAIT  
+tcp        1      1 192.168.68.113:44720    57.144.86.141:80        CLOSING    
+tcp        0      1 192.168.68.113:43330    142.251.153.7:443       FIN_WAIT1  
+tcp        0      0 192.168.68.122:46124    104.26.8.49:443         TIME_WAIT  
+tcp        0  15317 192.168.68.121:47776    172.217.112.4:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:48340     151.101.129.91:443      FIN_WAIT1  
+tcp        0      1 192.168.0.104:46660     172.217.113.4:443       FIN_WAIT1  
+tcp        0      0 192.168.68.122:37922    172.217.113.4:443       TIME_WAIT  
+tcp        0    518 192.168.0.139:39274     199.103.24.4:443        FIN_WAIT1  
+tcp        1      1 192.168.68.113:41980    57.144.86.1:80          CLOSING    
+tcp        0    518 192.168.68.114:41424    23.223.245.52:443       LAST_ACK   
+tcp        0      1 192.168.0.101:40108     142.251.156.119:443     FIN_WAIT1  
+tcp        0      1 192.168.0.104:38852     172.217.112.4:443       FIN_WAIT1  
+tcp        0   7493 192.168.68.112:49800    57.144.142.3:443        FIN_WAIT1  
+tcp        0     65 192.168.0.139:48832     34.102.215.99:443       LAST_ACK   
+tcp        0      0 192.168.68.122:48008    34.146.159.57:443       TIME_WAIT  
+tcp        0      1 192.168.0.104:44486     47.79.254.210:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:45930     142.251.156.7:443       FIN_WAIT1  
+tcp        0      1 192.168.0.139:38370     142.251.151.119:443     LAST_ACK   
+tcp      130      0 192.168.68.122:46650    142.251.152.7:443       CLOSE_WAIT 
+tcp        0      1 192.168.0.104:37722     172.217.117.4:443       FIN_WAIT1  
+tcp        0     75 192.168.68.111:42776    57.144.144.3:443        FIN_WAIT1  
+tcp        0      1 192.168.0.104:39936     172.217.114.4:443       FIN_WAIT1  
+tcp        0    518 192.168.68.114:49696    23.212.164.11:443       LAST_ACK   
+tcp        0    518 192.168.0.139:42766     23.58.120.51:443        FIN_WAIT1  
+tcp        0      1 192.168.0.104:37558     142.250.67.37:443       FIN_WAIT1  
+tcp        0      1 192.168.0.139:48228     142.251.151.7:443       FIN_WAIT1  
+tcp        0      1 192.168.68.113:41730    172.217.118.4:443       FIN_WAIT1  
+tcp        0      1 192.168.0.175:40360     172.217.115.4:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:44548     142.251.154.7:443       FIN_WAIT1  
+tcp        0      0 192.168.68.122:43702    104.26.14.247:443       TIME_WAIT  
+tcp        0      1 192.168.0.175:48622     172.64.146.215:443      FIN_WAIT1  
+tcp        0      1 192.168.0.175:49494     172.64.146.215:443      FIN_WAIT1  
+tcp        0      1 192.168.0.104:38664     172.217.118.4:443       FIN_WAIT1  
+tcp        0   1534 192.168.68.116:38866    57.144.142.145:443      FIN_WAIT1  
+tcp        0      1 192.168.0.139:41332     34.128.178.61:443       FIN_WAIT1  
+tcp        0      0 192.168.68.122:42680    104.21.40.142:443       TIME_WAIT  
+tcp        0      1 192.168.0.175:43720     172.217.112.4:443       FIN_WAIT1  
+tcp        0   7388 100.107.28.148:48908    57.144.42.145:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:46740     172.217.112.4:443       FIN_WAIT1  
+tcp        0   1534 192.168.68.121:45734    57.144.142.145:443      FIN_WAIT1  
+tcp        0      1 192.168.0.175:40358     172.217.115.4:443       FIN_WAIT1  
+tcp        0      1 192.168.68.113:41656    142.251.155.7:443       FIN_WAIT1  
+tcp        0      1 10.175.189.7:41340      104.20.25.225:443       FIN_WAIT1  
+tcp        0      1 192.168.68.113:43670    23.223.245.36:443       FIN_WAIT1  
+tcp        0     75 192.168.68.121:45888    57.144.144.3:443        FIN_WAIT1  
+tcp        0    395 192.168.0.139:45288     57.144.142.3:443        FIN_WAIT1  
+tcp        1      1 10.22.124.252:39513     57.144.141.201:3478     LAST_ACK   
+tcp        0      1 192.168.0.104:45378     172.217.116.4:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:40542     142.251.150.119:443     LAST_ACK   
+tcp        0   4178 192.168.68.112:38726    57.144.142.145:443      FIN_WAIT1  
+tcp        0      1 10.137.45.193:43418     172.64.146.215:443      FIN_WAIT1  
+tcp        0      1 192.168.0.104:46684     172.217.118.4:443       FIN_WAIT1  
+tcp        0      1 192.168.0.139:44266     47.79.121.194:443       FIN_WAIT1  
+tcp        0   1601 192.168.68.112:47468    57.144.242.1:443        FIN_WAIT1  
+tcp        0      1 192.168.0.139:44278     47.79.121.194:443       FIN_WAIT1  
+tcp        0      1 192.168.68.113:39838    172.217.117.4:443       FIN_WAIT1  
+tcp        0   2297 192.168.0.139:43282     142.251.155.7:443       FIN_WAIT1  
+tcp        0   1815 192.168.68.121:49834    172.217.114.4:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:42438     172.217.119.4:443       FIN_WAIT1  
+tcp        0      1 192.168.0.139:44280     47.79.121.194:443       FIN_WAIT1  
+tcp        0      0 192.168.68.122:49362    153.52.255.56:443       TIME_WAIT  
+tcp        0      1 192.168.0.175:40028     104.18.41.41:443        FIN_WAIT1  
+tcp        0      1 192.168.0.175:40356     172.217.115.4:443       FIN_WAIT1  
+tcp        0      0 192.168.68.122:45808    172.67.202.3:443        TIME_WAIT  
+tcp        0     75 192.168.68.121:44108    57.144.144.3:443        FIN_WAIT1  
+tcp        0     75 192.168.68.113:43148    57.144.42.3:443         FIN_WAIT1  
+tcp        0      1 192.168.0.104:42352     216.239.38.135:443      FIN_WAIT1  
+tcp        0      1 192.168.0.175:38432     172.217.118.4:443       FIN_WAIT1  
+tcp        0     65 192.168.0.139:48838     34.102.215.99:443       LAST_ACK   
+tcp        0     25 10.50.65.16:38970       57.144.140.3:443        FIN_WAIT1  
+tcp        0     57 10.22.86.157:48327      57.144.141.135:8080     FIN_WAIT1  
+tcp        0      1 192.168.0.104:41638     47.82.146.23:443        FIN_WAIT1  
+tcp        0    395 192.168.68.111:42478    57.144.142.3:443        FIN_WAIT1  
+tcp        0    664 192.168.68.114:44012    23.212.164.122:443      FIN_WAIT1  
+tcp        0      1 192.168.0.139:49160     8.8.8.8:443             FIN_WAIT1  
+tcp        0   1534 192.168.68.112:38190    57.144.142.145:443      FIN_WAIT1  
+tcp        0      1 192.168.0.175:48402     172.217.116.4:443       FIN_WAIT1  
+tcp        0     25 192.168.68.114:42138    57.144.144.145:443      FIN_WAIT1  
+tcp        0      1 192.168.0.175:43718     172.217.112.4:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:45282     172.217.115.4:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:40446     47.82.146.23:443        FIN_WAIT1  
+tcp        0  16212 192.168.0.139:39142     199.103.24.4:443        FIN_WAIT1  
+tcp        0      0 192.168.68.122:37610    172.67.69.167:443       TIME_WAIT  
+tcp        0      1 192.168.0.175:46204     142.250.77.133:443      FIN_WAIT1  
+tcp        0      1 172.16.201.193:45766    104.18.41.41:443        FIN_WAIT1  
+tcp        0      1 10.175.189.7:42648      16.15.49.21:443         LAST_ACK   
+tcp        0      1 10.137.45.193:49048     172.217.113.4:443       FIN_WAIT1  
+tcp        0      1 192.168.68.113:43088    172.217.116.4:443       FIN_WAIT1  
+tcp        0      1 10.175.189.7:41196      104.20.25.225:443       FIN_WAIT1  
+tcp        0      1 192.168.0.101:39458     34.104.35.123:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:40218     172.217.113.4:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:47416     142.250.67.37:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:45400     142.251.154.7:443       FIN_WAIT1  
+tcp        0      1 192.168.68.113:42252    172.217.112.4:443       FIN_WAIT1  
+tcp        0      1 10.175.189.7:41212      104.20.25.225:443       FIN_WAIT1  
+tcp        0      0 192.168.68.122:41958    57.144.144.145:443      ESTABLISHED
+tcp        0      1 192.168.0.104:46488     172.217.113.4:443       FIN_WAIT1  
+tcp        0     75 192.168.68.111:43862    57.144.158.3:443        FIN_WAIT1  
+tcp        0      0 192.168.68.122:42272    47.86.179.135:443       TIME_WAIT  
+tcp        0      1 192.168.0.104:45756     2.19.212.242:443        FIN_WAIT1  
+tcp        0      1 192.168.0.104:44472     151.101.1.91:443        FIN_WAIT1  
+tcp        0      1 192.168.68.113:45418    172.217.114.4:443       FIN_WAIT1  
+tcp        0    395 192.168.68.121:44782    57.144.142.3:443        FIN_WAIT1  
+tcp        0   1530 192.168.68.113:42112    57.144.15.32:443        FIN_WAIT1  
+tcp        0      1 10.137.45.193:37578     142.251.157.7:443       FIN_WAIT1  
+tcp        0      1 192.168.0.175:45590     172.217.117.4:443       FIN_WAIT1  
+tcp        0      1 192.168.0.139:40546     2.19.212.40:443         LAST_ACK   
+tcp        0      1 192.168.68.111:40296    142.251.155.119:443     LAST_ACK   
+tcp        0      1 192.168.68.121:47312    172.217.116.4:443       FIN_WAIT1  
+tcp        0     65 192.168.0.139:48956     34.102.215.99:443       LAST_ACK   
+tcp        0   2433 192.168.0.104:45930     57.144.140.145:443      FIN_WAIT1  
+tcp        0   5015 192.168.68.112:38728    57.144.142.145:443      FIN_WAIT1  
+tcp        0    518 10.98.76.13:49284       34.102.215.99:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:38238     47.79.254.210:443       FIN_WAIT1  
+tcp        0      1 192.168.68.113:39138    57.144.142.3:443        FIN_WAIT1  
+tcp        0   2563 192.168.68.113:44408    57.144.142.145:443      FIN_WAIT1  
+tcp        0   1777 192.168.68.111:37276    172.217.115.4:443       FIN_WAIT1  
+tcp        0   1534 192.168.68.116:48350    57.144.142.145:443      FIN_WAIT1  
+tcp        0      1 192.168.68.113:37866    142.251.152.155:443     FIN_WAIT1  
+tcp        0     75 192.168.68.113:41434    57.144.14.3:443         FIN_WAIT1  
+tcp        0      1 192.168.0.104:37762     142.251.156.1:443       FIN_WAIT1  
+tcp        0      1 192.168.0.104:40970     142.251.43.133:443      FIN_WAIT1  
+tcp        0   1534 192.168.68.112:38198    57.144.142.145:443      FIN_WAIT1  
+tcp        0      1 192.168.0.104:43818     142.251.155.1:443       FIN_WAIT1  
+tcp        0      1 192.168.0.139:47020     23.212.164.154:443      FIN_WAIT1  
+tcp        0      1 192.168.0.175:40362     172.217.115.4:443       FIN_WAIT1  
+tcp        0      0 192.168.68.122:49474    3.164.36.124:443        TIME_WAIT  
+tcp        0   1841 192.168.68.111:37280    172.217.115.4:443       FIN_WAIT1  
+tcp        0      1 192.168.68.112:37378    142.251.154.119:443     LAST_ACK   
+tcp        0      1 192.168.68.113:41652    192.178.173.113:443     FIN_WAIT1  
+tcp6       0     22 [::]:50041              [::]:*                  UNKNOWN    
+tcp6       0     22 [::]:50010              [::]:*                  UNKNOWN    
+tcp6       0      2 [::]:42970              [::]:*                  UNKNOWN    
+tcp6       0     22 [::]:50011              [::]:*                  UNKNOWN    
+tcp6       0     22 [::]:50012              [::]:*                  UNKNOWN    
+tcp6       0     22 [::]:50044              [::]:*                  UNKNOWN    
+tcp6       0     22 [::]:50013              [::]:*                  UNKNOWN    
+tcp6       0     22 [::]:50045              [::]:*                  UNKNOWN    
+tcp6       0      2 [::]:41278              [::]:*                  UNKNOWN    
+tcp6       0     22 [::]:43870              [::]:*                  UNKNOWN    
+tcp6       0     22 [::]:50050              [::]:*                  UNKNOWN    
+tcp6       0      0 ::ffff:127.0.0.1:39715  [::]:*                  LISTEN     
+tcp6       0     22 [::]:50051              [::]:*                  UNKNOWN    
+tcp6       0      2 [::]:41091              [::]:*                  UNKNOWN    
+tcp6       0     22 [::]:40835              [::]:*                  UNKNOWN    
+tcp6       0     22 [::]:50052              [::]:*                  UNKNOWN    
+tcp6       0     22 [::]:50053              [::]:*                  UNKNOWN    
+tcp6       0      2 [::]:41029              [::]:*                  UNKNOWN    
+tcp6       0     22 [::]:50022              [::]:*                  UNKNOWN    
+tcp6       0     22 [::]:43302              [::]:*                  UNKNOWN    
+tcp6       0     22 [::]:50023              [::]:*                  UNKNOWN    
+tcp6       0     22 [::]:50056              [::]:*                  UNKNOWN    
+tcp6       0     22 [::]:50024              [::]:*                  UNKNOWN    
+tcp6       0     22 [::]:40424              [::]:*                  UNKNOWN    
+tcp6       0      0 [::]:46888              [::]:*                  LISTEN     
+tcp6       0     22 [::]:50057              [::]:*                  UNKNOWN    
+tcp6       0     22 [::]:50025              [::]:*                  UNKNOWN    
+tcp6       0     22 [::]:50058              [::]:*                  UNKNOWN    
+tcp6       0     22 [::]:50059              [::]:*                  UNKNOWN    
+tcp6       0     22 [::]:41675              [::]:*                  UNKNOWN    
+tcp6       0     22 [::]:43179              [::]:*                  UNKNOWN    
+tcp6       0     22 [::]:50028              [::]:*                  UNKNOWN    
+tcp6       0     22 [::]:42924              [::]:*                  UNKNOWN    
+tcp6       0     22 [::]:50029              [::]:*                  UNKNOWN    
+tcp6       0     22 [::]:42830              [::]:*                  UNKNOWN    
+tcp6       0      0 [::]:38609              [::]:*                  LISTEN     
+tcp6       0      0 [::]:42259              [::]:*                  UNKNOWN    
+tcp6       0     22 [::]:41366              [::]:*                  UNKNOWN    
+tcp6       0     22 [::]:50038              [::]:*                  UNKNOWN    
+tcp6       0     22 [::]:50039              [::]:*                  UNKNOWN    
+tcp6       0     22 [::]:50040              [::]:*                  UNKNOWN    
+tcp6       0    105 ::ffff:192.168.68:43316 ::ffff:2.19.212.106:443 FIN_WAIT1  
+tcp6       0   1427 ::ffff:192.168.68:44784 ::ffff:34.102.162.2:443 LAST_ACK   
+tcp6       0     25 ::ffff:192.168.0.:49810 ::ffff:192.178.211:5228 FIN_WAIT1  
+tcp6       0      1 ::ffff:192.168.0.:41166 ::ffff:172.64.155.2:443 LAST_ACK   
+tcp6       0     75 2404:1c40:3b8:fef:41632 2a03:2880:f331:3:fa:443 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.68:38958 ::ffff:142.251.12.:5228 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.68:41766 ::ffff:192.179.26.1:443 FIN_WAIT1  
+tcp6       0     25 ::ffff:10.65.58.2:44712 ::ffff:192.178.211:5228 FIN_WAIT1  
+tcp6       0    518 2404:1c40:3ec:d19:47464 2404:6800:4007:835::443 FIN_WAIT1  
+tcp6       0    628 ::ffff:192.168.68:39622 ::ffff:2.19.212.110:443 FIN_WAIT1  
+tcp6       0      1 ::ffff:192.168.68:39460 ::ffff:104.18.32.47:443 LAST_ACK   
+tcp6       0     25 ::ffff:192.168.0.:48710 ::ffff:192.178.158:5228 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.0.:48038 ::ffff:192.179.20.:5228 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.0.:37876 ::ffff:74.125.68.1:5228 FIN_WAIT1  
+tcp6       0      0 ::ffff:192.168.68:46468 ::ffff:47.79.248.18:443 ESTABLISHED
+tcp6       0     63 ::ffff:192.168.68:40294 ::ffff:192.178.211:5228 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.0.:44964 ::ffff:192.178.211:5228 FIN_WAIT1  
+tcp6       0   1353 2404:1c40:70:ab2a:49722 2a03:2880:f348:8d:f:443 FIN_WAIT1  
+tcp6       0   1270 ::ffff:192.168.68:38654 ::ffff:47.79.4.115:443  FIN_WAIT1  
+tcp6       0   2262 2404:1c40:3b8:fef:37794 2a03:2880:f331:91:f:443 FIN_WAIT1  
+tcp6       0   1427 2404:1c40:3ec:d19:40290 2a03:2880:f00c:20d::443 FIN_WAIT1  
+tcp6       0      0 ::ffff:192.168.68:42394 ::ffff:23.58.120.16:443 ESTABLISHED
+tcp6       0     89 2404:1c40:1c9:e38:47860 2a03:2880:f312:91:f:443 FIN_WAIT1  
+tcp6       0    563 ::ffff:192.168.68:37038 ::ffff:142.251.222.:443 FIN_WAIT1  
+tcp6       0      1 2404:1c40:3e1:a2f:43888 2600:140f:201:12::2:443 FIN_WAIT1  
+tcp6       0     25 2404:1c40:3f3:abc:39878 2404:6800:4000:102:5228 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.0.:38694 ::ffff:192.178.211:5228 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.0.:49562 ::ffff:192.178.158:5228 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.68:37336 ::ffff:64.233.170.:5228 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.0.:37460 ::ffff:74.125.130.:5228 FIN_WAIT1  
+tcp6       0    212 ::ffff:192.168.68:44802 ::ffff:142.251.222.1:80 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.0.:41376 ::ffff:192.178.211:5228 FIN_WAIT1  
+tcp6       0      1 ::ffff:192.168.68:45482 ::ffff:172.64.155.2:443 LAST_ACK   
+tcp6       0   1490 2404:1c40:3e0:79b:41786 2404:6800:4001:c01::443 FIN_WAIT1  
+tcp6       0     25 2404:1c40:1b5:268:37834 2404:6800:4013:813:5228 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.68:40164 ::ffff:192.178.211:5228 FIN_WAIT1  
+tcp6       0      1 2404:1c40:3c2:cce:37838 64:ff9b::2260:6a7f:443  FIN_WAIT1  
+tcp6       0    137 2404:1c40:1dd:100:49299 2a03:2880:f347:187:8080 FIN_WAIT1  
+tcp6       0   2383 2404:1c40:1be:2c9:39684 2a03:2880:f347:3:fa:443 FIN_WAIT1  
+tcp6       1    563 ::ffff:192.168.68:37010 ::ffff:142.251.222.:443 CLOSING    
+tcp6       0     25 ::ffff:192.168.0.:49746 ::ffff:192.178.211:5228 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.68:42294 ::ffff:192.179.20.:5228 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.0.:42310 ::ffff:192.178.158:5228 FIN_WAIT1  
+tcp6       0      1 2400:c600:548e:20:40944 2001:4860:4844:400::443 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.68:42688 ::ffff:192.178.211:5228 FIN_WAIT1  
+tcp6       0   1532 2404:1c40:70:ab2a:49696 2a03:2880:f348:8d:f:443 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.0.:39858 ::ffff:192.178.211:5228 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.0.:37772 ::ffff:192.178.211:5228 FIN_WAIT1  
+tcp6       0   2616 2404:1c40:1bf:3f8:47402 2a03:2880:f348:91:f:443 FIN_WAIT1  
+tcp6       0   1532 2404:1c40:70:ab2a:49700 2a03:2880:f348:8d:f:443 FIN_WAIT1  
+tcp6       0      0 ::ffff:192.168.68:43384 ::ffff:47.82.162.19:443 ESTABLISHED
+tcp6       0      1 ::ffff:192.168.0.:40044 ::ffff:74.151.238.1:443 FIN_WAIT1  
+tcp6       0      0 ::ffff:192.168.68:48448 ::ffff:192.178.211:5228 ESTABLISHED
+tcp6       0     25 ::ffff:192.168.68:47974 ::ffff:192.178.211:5228 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.68:41494 ::ffff:192.179.20.:5228 FIN_WAIT1  
+tcp6       0      1 ::ffff:10.183.174:40334 ::ffff:2.19.212.234:443 FIN_WAIT1  
+tcp6       0      1 2400:c600:548e:20:37392 2001:4860:4842:400::443 FIN_WAIT1  
+tcp6       0      1 ::ffff:100.109.13:45986 ::ffff:142.250.193.1:80 LAST_ACK   
+tcp6       0    202 2404:1c40:c1:30c6:40796 2a03:2880:f348:91:f:443 FIN_WAIT1  
+tcp6       0      0 ::ffff:192.168.68:42396 ::ffff:23.58.120.16:443 ESTABLISHED
+tcp6       0     60 2404:1c40:3ed:f64:42332 2405:1500:12:1:face:443 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.0.:40482 ::ffff:192.178.211:5228 FIN_WAIT1  
+tcp6       0     25 ::ffff:10.75.227.:45904 ::ffff:192.179.20.:5228 FIN_WAIT1  
+tcp6       0      1 2404:1c40:455:842:37554 2001:4860:4841:400::443 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.0.:40380 ::ffff:192.178.158:5228 FIN_WAIT1  
+tcp6       0   1756 ::ffff:192.168.68:40750 ::ffff:192.178.211:5228 LAST_ACK   
+tcp6       0     25 ::ffff:192.168.68:42590 ::ffff:192.178.211:5228 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.68:42200 ::ffff:192.179.20.:5228 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.68:45098 ::ffff:192.178.211:5228 FIN_WAIT1  
+tcp6       0      1 2404:1c40:455:842:37556 2001:4860:4841:400::443 FIN_WAIT1  
+tcp6       1      1 ::ffff:10.87.52.9:49274 ::ffff:23.217.111.17:80 LAST_ACK   
+tcp6       0    518 ::ffff:10.6.152.6:49122 ::ffff:74.151.238.1:443 FIN_WAIT1  
+tcp6       0    624 ::ffff:192.168.68:47456 ::ffff:23.63.109.10:443 FIN_WAIT1  
+tcp6       0      1 2400:c600:548e:20:46396 2001:4860:4840:400::443 FIN_WAIT1  
+tcp6       0     75 2404:1c40:3bd:c8e:49656 2a03:2880:f348:3:fa:443 FIN_WAIT1  
+tcp6       0      1 ::ffff:192.168.68:38200 ::ffff:142.251.150.:443 FIN_WAIT1  
+tcp6       0   1490 2404:1c40:3ec:d19:45778 2607:f8b0:4023:c06:5228 FIN_WAIT1  
+tcp6       0      1 ::ffff:192.168.0.:48132 ::ffff:172.64.155.2:443 LAST_ACK   
+tcp6       0      1 ::ffff:192.168.68:41015 ::ffff:192.168.68.:9274 FIN_WAIT1  
+tcp6       0   1895 ::ffff:192.168.68:45308 ::ffff:47.79.226.24:443 FIN_WAIT1  
+tcp6       0     95 2404:1c40:3e1:a2f:41506 2404:6800:4003:c1c:5228 FIN_WAIT1  
+tcp6       0      1 ::ffff:192.168.68:41015 ::ffff:192.168.68.:9273 FIN_WAIT1  
+tcp6       0     55 2404:1c40:3f5:a83:37376 2a03:2880:f34f:8d:f:443 FIN_WAIT1  
+tcp6       1      1 ::ffff:192.168.68:47336 ::ffff:172.217.118.:443 LAST_ACK   
+tcp6       0     25 2404:1c40:1d9:71d:47500 2404:6800:4003:c06:5228 FIN_WAIT1  
+tcp6       0      1 2404:1c40:1b6:ce6:43280 2001:4860:4845:400::443 FIN_WAIT1  
+tcp6       0     25 ::ffff:10.86.156.:43086 ::ffff:23.44.236.21:443 LAST_ACK   
+tcp6       0     25 ::ffff:192.168.0.:43976 ::ffff:192.178.158:5228 FIN_WAIT1  
+tcp6       0      1 2400:c600:548e:20:40946 2001:4860:4844:400::443 FIN_WAIT1  
+tcp6       1      1 2404:1c40:1d6:6e9:41858 2404:6800:4013:813:::80 CLOSING    
+tcp6       1     25 2404:1c40:1b2:7cd:44674 2404:6800:4007:834::443 LAST_ACK   
+tcp6       0    563 ::ffff:192.168.68:43630 ::ffff:142.251.43.3:443 FIN_WAIT1  
+tcp6       0    628 ::ffff:10.86.119.:38446 ::ffff:23.63.111.51:443 LAST_ACK   
+tcp6       0     25 ::ffff:192.168.68:38654 ::ffff:142.251.12.:5228 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.0.:45640 ::ffff:192.178.158:5228 FIN_WAIT1  
+tcp6       0    391 2404:1c40:b7:a542:41026 2a03:2880:f348:91:f:443 FIN_WAIT1  
+tcp6       0     75 2404:1c40:1b3:f3f:41590 2a03:2880:f348:3:fa:443 FIN_WAIT1  
+tcp6       0    563 ::ffff:100.81.71.:37940 ::ffff:142.250.205.:443 FIN_WAIT1  
+tcp6       0      0 ::ffff:192.168.68:44560 ::ffff:142.251.150.:443 TIME_WAIT  
+tcp6       0     25 ::ffff:192.168.0.:37240 ::ffff:192.178.211:5228 FIN_WAIT1  
+tcp6       0   1431 2404:1c40:3ec:d19:42330 2a03:2880:f34f:90:f:443 FIN_WAIT1  
+tcp6       0   1756 2404:1c40:1be:2c9:40172 2404:6800:4000:102:5228 LAST_ACK   
+tcp6       0    346 2404:1c40:3e0:79b:39278 2600:1f18:ebc:3400::443 FIN_WAIT1  
+tcp6       0      1 ::ffff:100.107.48:45294 ::ffff:8.8.8.8:53       FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.0.:47862 ::ffff:192.178.158:5228 FIN_WAIT1  
+tcp6       0   1429 2404:1c40:3ed:f64:42728 2a03:2880:f00c:20d::443 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.68:47166 ::ffff:74.125.68.1:5228 FIN_WAIT1  
+tcp6       0      1 2404:1c40:3a2:b5c:37532 2001:4860:4844:400::443 FIN_WAIT1  
+tcp6       0     25 2404:1c40:3e1:a2f:41508 2404:6800:4003:c1c:5228 FIN_WAIT1  
+tcp6       0      1 ::ffff:192.168.68:42840 ::ffff:172.64.155.2:443 LAST_ACK   
+tcp6       0     25 ::ffff:192.168.0.:39190 ::ffff:192.178.211:5228 FIN_WAIT1  
+tcp6       0    229 ::ffff:192.168.68:49268 ::ffff:2.19.212.56:80   FIN_WAIT1  
+tcp6       0      1 ::ffff:192.168.68:44458 ::ffff:104.16.248.2:443 LAST_ACK   
+tcp6       0  36568 2404:1c40:3ed:f64:45600 2a03:2880:f347:91:f:443 FIN_WAIT1  
+tcp6       0      1 2400:c600:548e:20:46402 2001:4860:4840:400::443 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.68:39252 ::ffff:172.217.70.:5228 FIN_WAIT1  
+tcp6       0      1 2400:c600:548e:20:37388 2001:4860:4842:400::443 FIN_WAIT1  
+tcp6       0      1 2404:1c40:3f3:f38:40480 2a03:2880:f322:8d:f:443 FIN_WAIT1  
+tcp6       0    322 2404:1c40:485:536:48382 2404:6800:4007:833::443 FIN_WAIT1  
+tcp6       0    518 ::ffff:10.79.180.:43012 ::ffff:20.184.175.1:443 FIN_WAIT1  
+tcp6       0   1490 2404:1c40:3e0:79b:45840 64:ff9b::acd9:4ebc:5228 FIN_WAIT1  
+tcp6       1     25 2404:1c40:1d5:d40:44474 2001:4860:4843:400::443 LAST_ACK   
+tcp6       0     25 ::ffff:172.16.201:42252 ::ffff:192.178.211:5228 FIN_WAIT1  
+tcp6       0      0 ::ffff:192.168.68:49952 ::ffff:23.212.164.9:443 ESTABLISHED
+tcp6       0   1490 ::ffff:10.6.152.6:38228 ::ffff:173.194.41.1:443 FIN_WAIT1  
+tcp6       0      0 ::ffff:192.168.68:43712 ::ffff:23.57.76.121:443 ESTABLISHED
+tcp6       0      1 ::ffff:192.168.68:44824 ::ffff:142.251.222.1:80 LAST_ACK   
+tcp6       0     32 ::ffff:192.168.68:44896 ::ffff:47.79.122.11:443 LAST_ACK   
+tcp6       0      1 2400:c600:548e:20:37390 2001:4860:4842:400::443 FIN_WAIT1  
+tcp6       0     25 2404:1c40:1d0:6bf:45580 2404:6800:4003:c03:5228 FIN_WAIT1  
+tcp6       0   1532 2404:1c40:70:ab2a:49702 2a03:2880:f348:8d:f:443 FIN_WAIT1  
+tcp6       0      0 ::ffff:192.168.68:48828 ::ffff:192.178.211:5228 ESTABLISHED
+tcp6       1   1756 ::ffff:192.168.68:49162 ::ffff:192.179.20.:5228 CLOSING    
+tcp6       0      0 ::ffff:192.168.68:47540 ::ffff:47.79.119.18:443 TIME_WAIT  
+tcp6       0   1756 ::ffff:192.168.68:40540 ::ffff:192.178.211:5228 FIN_WAIT1  
+tcp6       0    518 ::ffff:10.79.180.:48372 ::ffff:172.217.112.:443 FIN_WAIT1  
+tcp6       0      1 2400:c600:548e:20:46408 2001:4860:4840:400::443 FIN_WAIT1  
+tcp6       0      1 ::ffff:100.107.28:48154 ::ffff:142.251.222.1:80 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.0.:38514 ::ffff:192.179.20.:5228 FIN_WAIT1  
+tcp6       0   1534 2404:1c40:be:4209:42218 2a03:2880:f312:91:f:443 FIN_WAIT1  
+tcp6       0     51 2404:1c40:1d9:eb8:38798 2607:f8b0:400e:c20:5228 FIN_WAIT1  
+tcp6       1      1 ::ffff:192.168.68:39458 ::ffff:142.251.222.1:80 CLOSING    
+tcp6       0    212 ::ffff:192.168.68:49146 ::ffff:142.251.43.35:80 FIN_WAIT1  
+tcp6       0      0 ::ffff:192.168.68:37390 ::ffff:34.117.147.6:443 ESTABLISHED
+tcp6       0    563 ::ffff:192.168.68:42840 ::ffff:142.251.43.3:443 FIN_WAIT1  
+tcp6       0   1539 ::ffff:192.168.68:37450 ::ffff:172.217.116.:443 FIN_WAIT1  
+tcp6       0   1490 2404:1c40:3ec:d19:43492 64:ff9b::acd9:d8bc:5228 FIN_WAIT1  
+tcp6       0   2392 2404:1c40:3ed:f64:39164 2a06:98c1:310b::ac4:443 FIN_WAIT1  
+tcp6       0      0 ::ffff:192.168.68:41502 ::ffff:20.192.44.82:443 ESTABLISHED
+tcp6       0   1427 2404:1c40:3ec:d19:39348 2a03:2880:f34b:8d:f:443 FIN_WAIT1  
+tcp6       0    212 2404:1c40:a7:d351:38770 2404:6800:4007:808:::80 FIN_WAIT1  
+tcp6       0     95 2404:1c40:3a0:134:46966 2404:6800:4000:102:5228 FIN_WAIT1  
+tcp6       0   1355 2404:1c40:3e0:79b:43660 2a03:2880:f34f:91:f:443 FIN_WAIT1  
+tcp6       0      1 ::ffff:192.168.68:40574 ::ffff:209.38.58.76:443 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.68:41050 ::ffff:172.217.194:5228 FIN_WAIT1  
+tcp6       0      1 ::ffff:100.107.48:46842 ::ffff:142.251.221.9:80 LAST_ACK   
+tcp6       0    229 ::ffff:10.86.119.:43878 ::ffff:23.217.111.21:80 FIN_WAIT1  
+tcp6       0      1 2400:c600:548e:20:37394 2001:4860:4842:400::443 FIN_WAIT1  
+tcp6       0    355 2404:1c40:485:536:38510 64:ff9b::213:d44d:443   FIN_WAIT1  
+tcp6       0      1 ::ffff:192.168.0.:48558 ::ffff:47.82.5.159:443  FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.68:38778 ::ffff:2.19.212.106:443 FIN_WAIT1  
+tcp6       0      1 ::ffff:100.107.28:49510 ::ffff:142.251.222.:443 FIN_WAIT1  
+tcp6       0   1756 ::ffff:192.168.68:46222 ::ffff:192.178.211:5228 FIN_WAIT1  
+tcp6       0      1 2404:1c40:1b6:ce6:43282 2001:4860:4845:400::443 FIN_WAIT1  
+tcp6       0      0 ::ffff:192.168.68:46266 ::ffff:47.79.4.115:443  ESTABLISHED
+tcp6       0     25 ::ffff:192.168.0.:37014 ::ffff:142.251.175:5228 FIN_WAIT1  
+tcp6       0     25 2404:1c40:3f2:1f6:45728 64:ff9b::d23:1404:443   FIN_WAIT1  
+tcp6       0    212 ::ffff:192.168.68:44470 ::ffff:142.251.43.35:80 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.0.:43272 ::ffff:192.178.158:5228 FIN_WAIT1  
+tcp6       0      1 2400:c600:548e:20:46406 2001:4860:4840:400::443 FIN_WAIT1  
+tcp6       0     94 ::ffff:192.168.68:45544 ::ffff:47.79.226.17:443 FIN_WAIT1  
+tcp6       0      1 ::ffff:192.168.0.:45606 ::ffff:104.18.32.42:443 LAST_ACK   
+tcp6       0     25 ::ffff:192.168.68:37646 ::ffff:192.178.211:5228 FIN_WAIT1  
+tcp6       0     25 ::ffff:10.137.45.:48516 ::ffff:142.251.175:5228 FIN_WAIT1  
+tcp6       0      0 ::ffff:192.168.68:46042 ::ffff:4.150.223.10:443 ESTABLISHED
+tcp6       0     25 ::ffff:192.168.0.:45780 ::ffff:192.178.211:5228 FIN_WAIT1  
+tcp6       0     25 ::ffff:10.137.45.:47702 ::ffff:192.178.211:5228 FIN_WAIT1  
+tcp6       0     25 2404:1c40:1c2:4a6:41796 2404:6800:4003:c1c:5228 FIN_WAIT1  
+tcp6       0      1 ::ffff:192.168.68:49314 ::ffff:104.16.249.2:443 LAST_ACK   
+tcp6       0   1355 2404:1c40:3e0:79b:43658 2a03:2880:f34f:91:f:443 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.0.:40570 ::ffff:192.178.211:5228 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.0.:43168 ::ffff:192.178.158:5228 FIN_WAIT1  
+tcp6       0 110017 2404:1c40:3f2:1f6:49558 2a03:2880:f34f:91:f:443 FIN_WAIT1  
+tcp6       0      1 ::ffff:192.168.49:40881 ::ffff:192.168.49:35426 LAST_ACK   
+tcp6       0   1756 ::ffff:10.79.180.:46114 ::ffff:64.233.170.:5228 FIN_WAIT1  
+tcp6       0   1490 ::ffff:10.79.180.:38194 ::ffff:142.250.101:5228 FIN_WAIT1  
+tcp6       0    518 ::ffff:10.79.180.:42818 ::ffff:47.79.4.115:443  FIN_WAIT1  
+tcp6       0    229 ::ffff:192.168.68:42126 ::ffff:2.19.212.56:80   FIN_WAIT1  
+tcp6       0      0 ::ffff:192.168.68:49386 ::ffff:142.251.221.:443 TIME_WAIT  
+tcp6       0      1 2400:c600:548e:20:46398 2001:4860:4840:400::443 FIN_WAIT1  
+tcp6       1      1 ::ffff:192.168.0.:42758 ::ffff:172.217.112.:443 LAST_ACK   
+tcp6       0      1 2400:c600:548e:20:46404 2001:4860:4840:400::443 FIN_WAIT1  
+tcp6       0   1532 2404:1c40:70:ab2a:49720 2a03:2880:f348:8d:f:443 FIN_WAIT1  
+tcp6       0     25 2404:1c40:3e9:c0a:47754 2404:6800:4000:102:5228 FIN_WAIT1  
+tcp6       0      0 ::ffff:192.168.68:43386 ::ffff:47.82.162.19:443 ESTABLISHED
+tcp6       0      1 ::ffff:192.168.0.:45840 ::ffff:104.16.248.2:443 LAST_ACK   
+tcp6       0     53 2404:1c40:3a0:134:46968 2404:6800:4000:102:5228 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.0.:43612 ::ffff:192.178.211:5228 FIN_WAIT1  
+tcp6       0      0 ::ffff:192.168.68:38274 ::ffff:23.223.47.17:443 ESTABLISHED
+tcp6       0   1532 2404:1c40:70:ab2a:49698 2a03:2880:f348:8d:f:443 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.0.:40678 ::ffff:192.178.211:5228 FIN_WAIT1  
+tcp6       0      1 ::ffff:192.168.68:46452 ::ffff:2.19.212.48:80   FIN_WAIT1  
+tcp6       0      1 ::ffff:192.168.68:42956 ::ffff:172.64.155.2:443 LAST_ACK   
+tcp6       0   1355 2404:1c40:3e0:79b:44850 2a03:2880:f347:91:f:443 FIN_WAIT1  
+tcp6       0     25 2404:1c40:39c:496:37954 2404:6800:4007:800::443 LAST_ACK   
+tcp6       0      1 ::ffff:192.168.68:39514 ::ffff:47.79.226.24:443 FIN_WAIT1  
+tcp6       0      0 ::ffff:192.168.68:38609 ::ffff:192.168.68:10915 ESTABLISHED
+tcp6       0     25 ::ffff:192.168.0.:40730 ::ffff:192.178.211:5228 FIN_WAIT1  
+tcp6       0     25 ::ffff:192.168.68:49514 ::ffff:192.178.211:5228 FIN_WAIT1  
+tcp6       0      1 2404:1c40:b7:ca9a:42748 2404:6800:4013:807:::80 LAST_ACK   
+tcp6       0      1 ::ffff:192.168.68:49204 ::ffff:104.16.249.2:443 LAST_ACK   
+tcp6       0     25 ::ffff:192.168.68:45280 ::ffff:192.179.20.:5228 FIN_WAIT1  
+tcp6       0    105 ::ffff:10.70.37.8:48838 ::ffff:23.195.105.7:443 FIN_WAIT1  
+tcp6       0      1 2404:1c40:bf:e7a9:38298 2404:6800:4007:83b:::80 LAST_ACK   
+tcp6      32      0 ::ffff:192.168.68:40376 ::ffff:47.79.121.14:443 CLOSE_WAIT 
+tcp6       0     25 ::ffff:192.168.0.:48786 ::ffff:192.178.211:5228 FIN_WAIT1  
+tcp6       0      1 ::ffff:192.168.68:44602 ::ffff:104.16.248.2:443 LAST_ACK   
+tcp6       0     25 2400:c600:5458:14:40904 2404:6800:4003:c05:5228 FIN_WAIT1  
+tcp6       1    563 ::ffff:192.168.68:38484 ::ffff:142.251.43.1:443 CLOSING    
+--- DoDroide storage dir ---
+/sdcard/Android/data/com.dodroide.app/files:
+total 9
+drwxrwx--x 3 u0_a510 sdcard_rw 3488 2026-12-27 18:17 .
+drwxrwx--x 3 u0_a510 sdcard_rw 3488 2026-12-27 18:17 ..
+drwxrwx--x 5 u0_a510 sdcard_rw 3488 2026-12-27 18:17 DoDroide
+
+/sdcard/Android/data/com.dodroide.app/files/DoDroide:
+total 15
+drwxrwx--x  5 u0_a510 sdcard_rw 3488 2026-12-27 18:17 .
+drwxrwx--x  3 u0_a510 sdcard_rw 3488 2026-12-27 18:17 ..
+drwxrwx--x 11 u0_a510 sdcard_rw 3488 2026-12-27 18:28 app
+drwxrwx--x  3 u0_a510 sdcard_rw 3488 2026-12-28 13:09 projects
+drwxrwx--x  5 u0_a510 sdcard_rw 3488 2026-12-27 18:17 shared
+--- python/pytest/git/termux binaries ---
+/system/bin/sh
+ls: /data/data/com.termux/files/usr/bin: No such file or directory
+--- Parsed Phone IP: 192.168.68.122 ---
+--- curl http://192.168.68.122:8718 ---
+HTTP/1.1 200 OK
+content-type: text/html; charset=utf-8
+x-frame-options: SAMEORIGIN
+cache-control: no-cache
+x-xss-protection: 1; mode=block
+transfer-encoding: chunked
+x-content-type-options: nosniff
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DoDroide — Pair PC Mode</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="pair-body">
+  <main class="pair-card">
+    <div class="brand-row">
+      <div class="brand-badge">D</div>
+--- curl http://192.168.68.122:8899 ---
+curl: (7) Failed to connect to 192.168.68.122:8899 after 2358 ms: Could not connect to server
+--- curl http://192.168.68.122:4096 ---
+curl: (7) Failed to connect to 192.168.68.122:4096 after 2459 ms: Could not connect to server

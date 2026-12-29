@@ -1,0 +1,21 @@
+﻿=== PHASE 14 WIFI BLIP TEST (stopOnWifiChange = true DEFAULT) ===
+Before blip (2026-12-29T11:06:58.3721312+06:00):
+HTTP: 200
+  * ServiceRecord{988f899 u0 com.dodroide.app/.service.PcModeService}
+    intent={cmp=com.dodroide.app/.service.PcModeService}
+    infoAllowStartForeground=[callingPackage: com.dodroide.app; callingUid: 10510; uidState: TOP ; intent: Intent { cmp=com.dodroide.app/.service.PcModeService (has extras) }; code:PROC_STATE_TOP; tempAllowListReason:<null>; targetSdkVersion:35; callerTargetSdkVersion:35; startForegroundCount:0; bindFromPackage:null]
+  * ServiceRecord{548e387 u0 com.dodroide.app/.service.EngineForegroundService}
+    intent={cmp=com.dodroide.app/.service.EngineForegroundService}
+    infoAllowStartForeground=[callingPackage: com.dodroide.app; callingUid: 10510; uidState: TOP ; intent: Intent { cmp=com.dodroide.app/.service.EngineForegroundService (has extras) }; code:PROC_STATE_TOP; tempAllowListReason:<broadcast:1000:android.intent.action.MY_PACKAGE_REPLACED,reason:,reasonCode:PACKAGE_REPLACED,duration:20000,callingUid:1000>; targetSdkVersion:35; callerTargetSdkVersion:35; startForegroundCount:0; bindFromPackage:null]
+Wi-Fi disabled at 2026-12-29T11:06:59.0180202+06:00; waiting 10s...
+Services during outage:
+  * ServiceRecord{548e387 u0 com.dodroide.app/.service.EngineForegroundService}
+    intent={cmp=com.dodroide.app/.service.EngineForegroundService}
+    infoAllowStartForeground=[callingPackage: com.dodroide.app; callingUid: 10510; uidState: TOP ; intent: Intent { cmp=com.dodroide.app/.service.EngineForegroundService (has extras) }; code:PROC_STATE_TOP; tempAllowListReason:<broadcast:1000:android.intent.action.MY_PACKAGE_REPLACED,reason:,reasonCode:PACKAGE_REPLACED,duration:20000,callingUid:1000>; targetSdkVersion:35; callerTargetSdkVersion:35; startForegroundCount:0; bindFromPackage:null]
+Wi-Fi re-enabled at 2026-12-29T11:07:09.2571313+06:00; waiting 10s for reconnect...
+IP after reconnect:     inet 192.168.68.122/24 brd 192.168.68.255 scope global dynamic wlan0
+Services after reconnect:
+  * ServiceRecord{548e387 u0 com.dodroide.app/.service.EngineForegroundService}
+    intent={cmp=com.dodroide.app/.service.EngineForegroundService}
+    infoAllowStartForeground=[callingPackage: com.dodroide.app; callingUid: 10510; uidState: TOP ; intent: Intent { cmp=com.dodroide.app/.service.EngineForegroundService (has extras) }; code:PROC_STATE_TOP; tempAllowListReason:<broadcast:1000:android.intent.action.MY_PACKAGE_REPLACED,reason:,reasonCode:PACKAGE_REPLACED,duration:20000,callingUid:1000>; targetSdkVersion:35; callerTargetSdkVersion:35; startForegroundCount:0; bindFromPackage:null]
+HTTP after reconnect: 000 4.012519s

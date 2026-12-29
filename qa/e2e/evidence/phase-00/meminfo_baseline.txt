@@ -1,0 +1,66 @@
+﻿Applications Memory Usage (in Kilobytes):
+Uptime: 996668156 Realtime: 2119806152
+
+** MEMINFO in pid 11763 [com.dodroide.app] **
+                   Pss  Private  Private  SwapPss      Rss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------   ------
+  Native Heap    29645    28724      884     5675    31324    75776    38454    37321
+  Dalvik Heap     2282     2052      220      233     2580     7370     3685     3685
+ Dalvik Other    10976     7692      772      140    13640                           
+        Stack     1288     1108      180      484     1292                           
+       Ashmem        9        4        0        0      416                           
+      Gfx dev     4584     4584        0        0     4584                           
+    Other dev       30        0       28        0      548                           
+     .so mmap    18360      228    16728      251    43536                           
+    .jar mmap     1217        0      364        0    26888                           
+    .apk mmap    25317        0    25236        0    26436                           
+    .ttf mmap        4        0        0        0      124                           
+    .dex mmap     4328      264     4060     7448     4932                           
+    .oat mmap       22        0        0        0     2388                           
+    .art mmap     4165      616     3344     3992     9564                           
+   Other mmap    63567        8    63552        0    64240                           
+   EGL mtrack    59464    59464        0        0    59464                           
+    GL mtrack      576      576        0        0      576                           
+      Unknown   132057   131196      852     5404   132484                           
+        TOTAL   381518   236516   116220    23627   425016    83146    42139    41006
+ 
+ App Summary
+                       Pss(KB)                        Rss(KB)
+                        ------                         ------
+           Java Heap:     6012                          12144
+         Native Heap:    28724                          31324
+                Code:    53144                         115600
+               Stack:     1108                           1292
+            Graphics:    64624                          64624
+       Private Other:   199124
+              System:    28782
+             Unknown:                                  200032
+ 
+           TOTAL PSS:   381518            TOTAL RSS:   425016       TOTAL SWAP PSS:    23627
+ 
+ Objects
+               Views:       24         ViewRootImpl:        3
+         AppContexts:       11           Activities:        3
+              Assets:       47        AssetManagers:        0
+       Local Binders:       22        Proxy Binders:       63
+       Parcel memory:       12         Parcel count:       50
+    Death Recipients:        0      OpenSSL Sockets:        0
+            WebViews:        0
+ 
+ SQL
+         MEMORY_USED:      422
+  PAGECACHE_OVERFLOW:      153          MALLOC_SIZE:       46
+ 
+ DATABASES
+      pgsz     dbsz   Lookaside(b)          cache  Dbname
+         4      104             54   2692/1359/25  /data/user/0/com.dodroide.app/no_backup/androidx.work.workdb
+         4        8                         0/0/0    (attached) temp
+         4      104             32         4/15/3  /data/user/0/com.dodroide.app/no_backup/androidx.work.workdb (2)
+ 
+ Asset Allocations
+    : 1607K
+    : 190K
+    : 95K
+    : 116K
+    : 21K

@@ -1,0 +1,22 @@
+﻿=== PHASE 11 WAKELOCK & PHASE 14 WIFI BLIP / RESOURCE LOG ===
+--- Before screen-off: 2026-12-29T11:05:44.3440750+06:00 ---
+  status: 5
+  level: 100
+  temperature: 292
+  mWakefulness=Dozing
+  PARTIAL_WAKE_LOCK              '*job*/com.whatsapp/.alarmservice.AlarmService' ACQ=-14m49s408ms LONG (uid=1000 pid=1901 ws=WorkSource{99910283 com.whatsapp})
+HTTP before screen-off: 200 0.087063s
+--- Screen turned OFF at 2026-12-29T11:05:45.3253243+06:00; waiting 30s ---
+Wakefulness at +30s:   mWakefulness=Dozing
+HTTP at +30s (screen off): 200 0.282543s
+HTTP at +60s (screen off): 200 0.252633s
+Battery at +60s:   status: 5 |   level: 100 |   temperature: 291
+--- Screen woken at 2026-12-29T11:06:46.8164891+06:00 ---
+--- Final meminfo ---
+         Native Heap:    46216                          48720
+            Graphics:     6172                           6172
+           TOTAL PSS:   278592            TOTAL RSS:   327720       TOTAL SWAP PSS:    22255
+--- Final storage ---
+193K	/sdcard/Android/data/com.dodroide.app/files/DoDroide
+65K	/sdcard/Android/data/com.dodroide.app/files/DoDroide/projects/tasky
+--- Logcat ANR / Fatal / Exception check ---
