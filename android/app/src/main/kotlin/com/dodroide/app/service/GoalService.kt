@@ -87,6 +87,10 @@ class GoalService : Service() {
             val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
             val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
             val tempTenthsC = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0)
+            val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
+            val isCharging = plugged != 0
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            val isPowerSave = pm.isPowerSaveMode
             if (level >= 0 && scale > 0) {
                 val pct = (level * 100) / scale
                 emitEvent(
@@ -94,8 +98,10 @@ class GoalService : Service() {
                         "type" to "battery",
                         "pct" to pct,
                         "tempC" to (tempTenthsC / 10.0),
+                        "isCharging" to isCharging,
+                        "isPowerSave" to isPowerSave,
                         "throttle" to shouldThrottleForTemp(tempTenthsC),
-                        "lowBattery" to shouldPauseForBattery(pct),
+                        "lowBattery" to (shouldPauseForBattery(pct) && !isCharging),
                     )
                 )
             }
@@ -139,11 +145,11 @@ class GoalService : Service() {
             startForeground(NotificationManagerHelper.ID_GOAL_PROGRESS, notif)
         }
 
-        updateWakeLock(activeWork)
+        updateWakeLock(activeWork, if (activeWork) "active_step" else "step_idle")
         return START_STICKY
     }
 
-    private fun updateWakeLock(active: Boolean) {
+    private fun updateWakeLock(active: Boolean, reason: String) {
         if (active) {
             if (wakeLock == null) {
                 val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -154,9 +160,23 @@ class GoalService : Service() {
             }
             if (wakeLock?.isHeld == false) {
                 wakeLock?.acquire(30 * 60 * 1000L)
+                emitEvent(
+                    mapOf(
+                        "type" to "wakelock",
+                        "state" to "acquire",
+                        "reason" to reason,
+                    )
+                )
             }
         } else if (wakeLock?.isHeld == true) {
             wakeLock?.release()
+            emitEvent(
+                mapOf(
+                    "type" to "wakelock",
+                    "state" to "release",
+                    "reason" to reason,
+                )
+            )
         }
     }
 
@@ -182,12 +202,14 @@ class GoalService : Service() {
         try {
             val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
             val listener = PowerManager.OnThermalStatusChangedListener { status ->
-                val high = status >= PowerManager.THERMAL_STATUS_MODERATE
+                val severe = status >= PowerManager.THERMAL_STATUS_SEVERE
+                val critical = status >= PowerManager.THERMAL_STATUS_CRITICAL
                 emitEvent(
                     mapOf(
                         "type" to "thermal",
                         "status" to status,
-                        "throttle" to high,
+                        "throttle" to severe,
+                        "critical" to critical,
                     )
                 )
             }
@@ -218,6 +240,13 @@ class GoalService : Service() {
         }
         if (wakeLock?.isHeld == true) {
             wakeLock?.release()
+            emitEvent(
+                mapOf(
+                    "type" to "wakelock",
+                    "state" to "release",
+                    "reason" to "service_destroy",
+                )
+            )
         }
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.cancel(NotificationManagerHelper.ID_GOAL_PROGRESS)

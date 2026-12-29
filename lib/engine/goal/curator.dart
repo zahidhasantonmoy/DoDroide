@@ -29,6 +29,7 @@ class Curator {
     required GoalRecord goal,
     required GoalTask task,
     required String journalContent,
+    List<String> retrievedChunks = const [],
     int? contextLimitTokens,
   }) {
     final depSummaries = <String>[];
@@ -62,6 +63,12 @@ class Curator {
     }
     if (task.lockedFiles.isNotEmpty) {
       packet.writeln('Locked files: ${task.lockedFiles.join(', ')}');
+    }
+    if (retrievedChunks.isNotEmpty) {
+      packet
+        ..writeln()
+        ..writeln('## Relevant Codebase Index Chunks')
+        ..writeln(retrievedChunks.join('\n\n'));
     }
     if (task.lastDirective != null && task.lastDirective!.isNotEmpty) {
       packet.writeln('Supervisor directive: ${task.lastDirective}');

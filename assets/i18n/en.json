@@ -198,5 +198,13 @@
   "pcModeWhileAway": "While you were away",
   "routerV2Title": "Model Router v2",
   "routerV2LocalFirst": "Local-first when PC is on same WiFi",
-  "routerV2Escalation": "Escalation cascade (max 1)"
+  "routerV2Escalation": "Escalation cascade (max 1)",
+  "batteryPolicyTitle": "Power & BatteryPolicy",
+  "diffGateTitle": "Diff review (DiffGate)",
+  "voicePlannerTitle": "Plan by voice",
+  "codebaseIndexTitle": "Codebase Index",
+  "sessionReportTitle": "Session Report",
+  "guardServiceTitle": "GuardService",
+  "costGuardrailTitle": "Cost guardrail",
+  "spendMeterTitle": "Spend meter"
 }

@@ -84,6 +84,35 @@ class BackgroundPlugin(private val activity: Activity) : MethodChannel.MethodCal
                 activity.stopService(Intent(activity, PcModeService::class.java))
                 result.success(true)
             }
+            "openBatteryOptimizationSettings" -> {
+                try {
+                    activity.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    result.success(true)
+                } catch (_: Exception) {
+                    result.success(false)
+                }
+            }
+            "shareFile" -> {
+                val path = call.argument<String>("path") ?: return result.error("ARG", "Missing path", null)
+                val mime = call.argument<String>("mimeType") ?: "application/octet-stream"
+                val file = java.io.File(path)
+                if (!file.exists()) {
+                    result.success(false)
+                    return
+                }
+                val uri = androidx.core.content.FileProvider.getUriForFile(
+                    activity,
+                    "${activity.packageName}.fileprovider",
+                    file
+                )
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = mime
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                activity.startActivity(Intent.createChooser(shareIntent, "Share Session Report"))
+                result.success(true)
+            }
             "zipGoalLogs" -> {
                 val sourcePath = call.argument<String>("sourceDir") ?: return result.error("ARG", "Missing sourceDir", null)
                 val destPath = call.argument<String>("destZip") ?: return result.error("ARG", "Missing destZip", null)

@@ -198,5 +198,13 @@
   "pcModeWhileAway": "আপনি না থাকাকালীন",
   "routerV2Title": "মডেল রাউটার v2",
   "routerV2LocalFirst": "পিসি একই ওয়াইফাইয়ে থাকলে লোকাল-ফার্স্ট",
-  "routerV2Escalation": "এস্কেলেশন ক্যাসকেড (সর্বোচ্চ ১)"
+  "routerV2Escalation": "এস্কেলেশন ক্যাসকেড (সর্বোচ্চ ১)",
+  "batteryPolicyTitle": "পাওয়ার ও ব্যাটারি পলিসি",
+  "diffGateTitle": "ডিফ রিভিউ (DiffGate)",
+  "voicePlannerTitle": "ভয়েসে পরিকল্পনা করুন",
+  "codebaseIndexTitle": "কোডবেস ইনডেক্স",
+  "sessionReportTitle": "সেশন রিপোর্ট",
+  "guardServiceTitle": "গার্ড সার্ভিস",
+  "costGuardrailTitle": "খরচের সীমা",
+  "spendMeterTitle": "খরচের মিটার"
 }
