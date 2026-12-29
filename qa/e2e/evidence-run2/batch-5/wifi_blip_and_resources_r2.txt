@@ -1,0 +1,33 @@
+﻿=== RUN 2 BATCH 5: GOAL ON DISK + RESOURCES + 10s WIFI BLIP (BUG-10) ===
+--- Goal files on disk (BUG-02 ground truth) ---
+/sdcard/Android/data/com.dodroide.app/files/DoDroide/projects/tasky/.dodroide
+/sdcard/Android/data/com.dodroide.app/files/DoDroide/projects/tasky/.dodroide/goals
+/sdcard/Android/data/com.dodroide.app/files/DoDroide/projects/tasky/.dodroide/goals/goal_20261229_1713_01
+/sdcard/Android/data/com.dodroide.app/files/DoDroide/projects/tasky/.dodroide/goals/goal_20261229_1713_01/queues.json
+/sdcard/Android/data/com.dodroide.app/files/DoDroide/projects/tasky/.dodroide/goals/goal_20261229_1713_01/journal.md
+/sdcard/Android/data/com.dodroide.app/files/DoDroide/projects/tasky/.dodroide/goals/goal_20261229_1713_01.json
+--- Final meminfo ---
+         Native Heap:    46516                          48992
+            Graphics:     3724                           3724
+           TOTAL PSS:   262940            TOTAL RSS:   345552       TOTAL SWAP PSS:      113
+--- Final storage ---
+216K	/sdcard/Android/data/com.dodroide.app/files/DoDroide
+87K	/sdcard/Android/data/com.dodroide.app/files/DoDroide/projects/tasky
+--- Wi-Fi blip (10s disable -> re-enable, stopOnWifiChange = true default) ---
+HTTP before blip: 200 0.057491s
+Wi-Fi disabled at 2026-12-29T17:15:37.8407519+06:00; waiting 10s...
+Services during 10s outage:
+  * ServiceRecord{7ca1e1 u0 com.dodroide.app/.service.PcModeService}
+    intent={cmp=com.dodroide.app/.service.PcModeService}
+    infoAllowStartForeground=[callingPackage: com.dodroide.app; callingUid: 10510; uidState: TOP ; intent: Intent { cmp=com.dodroide.app/.service.PcModeService (has extras) }; code:PROC_STATE_TOP; tempAllowListReason:<null>; targetSdkVersion:35; callerTargetSdkVersion:35; startForegroundCount:0; bindFromPackage:null]
+  * ServiceRecord{bc8244d u0 com.dodroide.app/.service.EngineForegroundService}
+    intent={cmp=com.dodroide.app/.service.EngineForegroundService}
+    infoAllowStartForeground=[callingPackage: com.dodroide.app; callingUid: 10510; uidState: TOP ; intent: Intent { cmp=com.dodroide.app/.service.EngineForegroundService (has extras) }; code:PROC_STATE_TOP; tempAllowListReason:<broadcast:1000:android.intent.action.MY_PACKAGE_REPLACED,reason:,reasonCode:PACKAGE_REPLACED,duration:20000,callingUid:1000>; targetSdkVersion:35; callerTargetSdkVersion:35; startForegroundCount:0; bindFromPackage:null]
+Wi-Fi re-enabled at 2026-12-29T17:15:49.0760087+06:00; waiting 10s for reconnect...
+IP after reconnect:     inet 192.168.68.107/24 brd 192.168.68.255 scope global dynamic wlan0
+Services after reconnect:
+  * ServiceRecord{bc8244d u0 com.dodroide.app/.service.EngineForegroundService}
+    intent={cmp=com.dodroide.app/.service.EngineForegroundService}
+    infoAllowStartForeground=[callingPackage: com.dodroide.app; callingUid: 10510; uidState: TOP ; intent: Intent { cmp=com.dodroide.app/.service.EngineForegroundService (has extras) }; code:PROC_STATE_TOP; tempAllowListReason:<broadcast:1000:android.intent.action.MY_PACKAGE_REPLACED,reason:,reasonCode:PACKAGE_REPLACED,duration:20000,callingUid:1000>; targetSdkVersion:35; callerTargetSdkVersion:35; startForegroundCount:0; bindFromPackage:null]
+HTTP after reconnect: 000 2.293264s
+--- Logcat ANR/FATAL/OOM ---
