@@ -10,6 +10,7 @@ import '../../engine/goal/inbox_classifier.dart';
 import '../../engine/goal/unattended_evaluator.dart';
 import '../../platform/goal_channel.dart';
 import '../projects/projects_controller.dart';
+import '../storage/storage_repository.dart';
 
 @immutable
 class GoalState {
@@ -89,22 +90,32 @@ class GoalController extends Notifier<GoalState> {
   final GoalChannel _goalChannel = const GoalChannel();
   final InboxClassifier _classifier = const InboxClassifier();
 
-  GoalStore? _storeForActiveProject() {
+  /// Resolves the active project's absolute filesystem path on Android.
+  /// Managed projects store relative paths like `projects/tasky`; joining
+  /// with `fastModeRootPath` prevents `errno = 30` read-only root errors.
+  String? _resolveProjectRootPath() {
     final activeProj = ref
         .read(projectsControllerProvider)
         .valueOrNull
         ?.activeProject;
     if (activeProj == null || activeProj.path.isEmpty) return null;
-    return GoalStore(projectRootPath: activeProj.path);
+    if (activeProj.path.startsWith('/')) return activeProj.path;
+    final storage = ref.read(storageControllerProvider).valueOrNull;
+    final base = storage?.fastModeRootPath;
+    if (base == null || base.isEmpty) return null;
+    return p.join(base, activeProj.path);
+  }
+
+  GoalStore? _storeForActiveProject() {
+    final root = _resolveProjectRootPath();
+    if (root == null) return null;
+    return GoalStore(projectRootPath: root);
   }
 
   Auditor? _auditorForActiveProject() {
-    final activeProj = ref
-        .read(projectsControllerProvider)
-        .valueOrNull
-        ?.activeProject;
-    if (activeProj == null || activeProj.path.isEmpty) return null;
-    return Auditor(projectRootPath: activeProj.path);
+    final root = _resolveProjectRootPath();
+    if (root == null) return null;
+    return Auditor(projectRootPath: root);
   }
 
   @override

@@ -8,6 +8,7 @@ class RemoteActions {
 
   static const String chatSend = 'chat.send';
   static const String chatStop = 'chat.stop';
+  static const String chatApprove = 'chat.approve';
   static const String modeSet = 'mode.set';
   static const String goalStart = 'goal.start';
   static const String goalPause = 'goal.pause';
@@ -77,6 +78,7 @@ class RemoteActions {
   static const Set<String> all = {
     chatSend,
     chatStop,
+    chatApprove,
     modeSet,
     goalStart,
     goalPause,
@@ -148,6 +150,20 @@ class RemoteActions {
   static const Set<String> readOnly = {
     fileOpen,
     fileDiff,
+  };
+
+  /// Control/interactive actions that must NEVER block behind `_serialChain`
+  /// so a long-running agent turn cannot deadlock Stop, Approve, Terminal, or Settings.
+  static const Set<String> concurrent = {
+    chatSend,
+    chatStop,
+    chatApprove,
+    approvalResolve,
+    terminalInput,
+    terminalResize,
+    pcModeSetViewOnly,
+    pcModeStopServer,
+    apiRecheck,
   };
 
   /// Actions that require confirmation directly on the phone (§5).
@@ -249,6 +265,19 @@ class CommandDispatcher {
       sessionId: session.id,
       receivedAt: DateTime.now(),
     );
+
+    if (RemoteActions.concurrent.contains(action)) {
+      try {
+        return await handler(req);
+      } catch (e) {
+        return RemoteCommandAck(
+          ok: false,
+          commandId: cmdId,
+          status: 'error',
+          message: e.toString(),
+        );
+      }
+    }
 
     final completer = Completer<RemoteCommandAck>();
     _serialChain = _serialChain.then((_) async {

@@ -8,6 +8,7 @@ import '../../core/security/secure_key_store.dart';
 import '../../core/theme/cadence_theme.dart';
 import '../../engine/agent_mode.dart';
 import '../../engine/api_warmup_service.dart';
+import '../../engine/editor/file_version_tracker.dart';
 import '../../engine/goal/goal_models.dart';
 import '../../engine/pc_mode/browser_bridge.dart';
 import '../../engine/pc_mode/code_bridge.dart';
@@ -215,18 +216,36 @@ class PcModeController extends Notifier<PcModeState> {
   void _wireCommandHandlers() {
     _dispatcher.register(RemoteActions.chatSend, (req) async {
       final text = (req.params['message'] as String?) ?? '';
-      await ref.read(chatControllerProvider.notifier).sendMessage(text);
-      _bus.emit(
-        channel: MirrorChannels.chat,
-        type: 'message',
-        payload: {'role': 'user', 'text': text},
+      // Fire-and-forget so a running turn (or pending approval) NEVER blocks
+      // subsequent commands (BUG-01).
+      unawaited(ref.read(chatControllerProvider.notifier).sendMessage(text));
+      return RemoteCommandAck(
+        ok: true,
+        commandId: req.id,
+        status: 'started',
       );
-      return RemoteCommandAck(ok: true, commandId: req.id);
     });
 
     _dispatcher.register(RemoteActions.chatStop, (req) async {
       ref.read(chatControllerProvider.notifier).stopRun();
       return RemoteCommandAck(ok: true, commandId: req.id);
+    });
+
+    _dispatcher.register(RemoteActions.chatApprove, (req) async {
+      final approved = req.params['approved'] == true;
+      ref
+          .read(chatControllerProvider.notifier)
+          .resolvePendingApproval(approved);
+      _bus.emit(
+        channel: MirrorChannels.approvals,
+        type: 'chat_approval',
+        payload: {'pending': null},
+      );
+      return RemoteCommandAck(
+        ok: true,
+        commandId: req.id,
+        data: {'approved': approved},
+      );
     });
 
     _dispatcher.register(RemoteActions.modeSet, (req) async {
@@ -385,7 +404,40 @@ class PcModeController extends Notifier<PcModeState> {
     });
 
     _dispatcher.register(RemoteActions.fileSave, (req) async {
-      final data = await _codeBridge.saveFile(
+      try {
+        final data = await _codeBridge.saveFile(
+          (req.params['path'] as String?) ?? '',
+          (req.params['content'] as String?) ?? '',
+          expectedHash: req.params['expectedHash'] as String?,
+          forceOverwrite: req.params['forceOverwrite'] == true,
+        );
+        return RemoteCommandAck(ok: true, commandId: req.id, data: data);
+      } on SaveConflictException catch (e) {
+        return RemoteCommandAck(
+          ok: false,
+          commandId: req.id,
+          status: 'conflict',
+          message:
+              'File modified on phone since you opened it (${e.path}). Reload or overwrite explicitly.',
+          data: {
+            'path': e.path,
+            'expectedHash': e.expectedBaseHash,
+            'diskHash': e.currentVersion.contentHash,
+            'diskContent': e.currentContent,
+          },
+        );
+      }
+    });
+
+    _dispatcher.register(RemoteActions.fileOpen, (req) async {
+      final data = await _codeBridge.readFile(
+        (req.params['path'] as String?) ?? '',
+      );
+      return RemoteCommandAck(ok: true, commandId: req.id, data: data);
+    });
+
+    _dispatcher.register(RemoteActions.fileDiff, (req) async {
+      final data = await _codeBridge.previewDiff(
         (req.params['path'] as String?) ?? '',
         (req.params['content'] as String?) ?? '',
       );
@@ -674,6 +726,184 @@ class PcModeController extends Notifier<PcModeState> {
         message: res.isValid ? 'Saved config.json' : 'Validation error',
       );
     });
+
+    // Wire previously unregistered RemoteActions (BUG-08).
+    _dispatcher.register(RemoteActions.browserClick, (req) async {
+      _bus.emit(
+        channel: MirrorChannels.browser,
+        type: 'action',
+        payload: {'kind': 'click', 'params': req.params},
+      );
+      return RemoteCommandAck(
+        ok: true,
+        commandId: req.id,
+        message: 'Browser click forwarded',
+      );
+    });
+
+    _dispatcher.register(RemoteActions.browserType, (req) async {
+      _bus.emit(
+        channel: MirrorChannels.browser,
+        type: 'action',
+        payload: {'kind': 'type', 'params': req.params},
+      );
+      return RemoteCommandAck(
+        ok: true,
+        commandId: req.id,
+        message: 'Browser type forwarded',
+      );
+    });
+
+    _dispatcher.register(RemoteActions.diffgateResolve, (req) async {
+      final approved = req.params['approved'] == true;
+      _bus.emit(
+        channel: MirrorChannels.diffgate,
+        type: 'resolved',
+        payload: {'approved': approved, 'id': req.params['id']},
+      );
+      return RemoteCommandAck(ok: true, commandId: req.id, data: {'approved': approved});
+    });
+
+    _dispatcher.register(RemoteActions.guardResolve, (req) async {
+      final approved = req.params['approved'] == true;
+      ref.read(chatControllerProvider.notifier).resolvePendingApproval(approved);
+      _bus.emit(
+        channel: MirrorChannels.guard,
+        type: 'resolved',
+        payload: {'approved': approved, 'id': req.params['id']},
+      );
+      return RemoteCommandAck(ok: true, commandId: req.id, data: {'approved': approved});
+    });
+
+    _dispatcher.register(RemoteActions.qualityAction, (req) async {
+      final op = (req.params['op'] as String?) ?? 'accept';
+      _bus.emit(
+        channel: MirrorChannels.logs,
+        type: 'quality_action',
+        payload: {'source': 'quality', 'summary': 'Quality action: $op'},
+      );
+      return RemoteCommandAck(ok: true, commandId: req.id, data: {'op': op});
+    });
+
+    _dispatcher.register(RemoteActions.checkpointRollback, (req) async {
+      await ref.read(chatControllerProvider.notifier).undoLast();
+      return RemoteCommandAck(
+        ok: true,
+        commandId: req.id,
+        message: 'Rolled back last edit.',
+      );
+    });
+
+    _dispatcher.register(RemoteActions.costRaiseCap, (req) async {
+      final cap = (req.params['perGoalCapUsd'] as num?)?.toDouble();
+      if (cap != null && cap >= 0) {
+        await writeSettingFromPhone('cost.perGoalCapUsd', cap);
+      }
+      return RemoteCommandAck(ok: true, commandId: req.id, data: {'perGoalCapUsd': cap});
+    });
+
+    _dispatcher.register(RemoteActions.voiceTurn, (req) async {
+      return RemoteCommandAck(
+        ok: false,
+        commandId: req.id,
+        status: 'phone_only',
+        message: 'Use phone microphone for live voice turn, or send text in Chat.',
+      );
+    });
+
+    _dispatcher.register(RemoteActions.voiceDictate, (req) async {
+      final text = (req.params['text'] as String?) ?? '';
+      if (text.trim().isNotEmpty) {
+        unawaited(ref.read(chatControllerProvider.notifier).sendMessage(text));
+        return RemoteCommandAck(ok: true, commandId: req.id, status: 'started');
+      }
+      return RemoteCommandAck(
+        ok: false,
+        commandId: req.id,
+        status: 'phone_only',
+        message: 'Use phone microphone for dictation.',
+      );
+    });
+
+    _dispatcher.register(RemoteActions.indexRebuild, (req) async {
+      _bus.emit(
+        channel: MirrorChannels.index,
+        type: 'rebuild_requested',
+        payload: {'ts': DateTime.now().toIso8601String()},
+      );
+      return RemoteCommandAck(
+        ok: true,
+        commandId: req.id,
+        message: 'Index rebuild queued.',
+      );
+    });
+
+    _dispatcher.register(RemoteActions.reportExport, (req) async {
+      final goalId = (req.params['goalId'] as String?) ?? '';
+      final url = goalId.isNotEmpty
+          ? '/api/reports/${Uri.encodeComponent(goalId)}.md'
+          : '/api/reports/chat.md';
+      return RemoteCommandAck(ok: true, commandId: req.id, data: {'url': url});
+    });
+
+    _dispatcher.register(RemoteActions.projectsRename, (req) async {
+      final id = (req.params['projectId'] as String?) ?? '';
+      final nextName = (req.params['name'] as String?) ?? '';
+      if (id.isEmpty || nextName.trim().isEmpty) {
+        return RemoteCommandAck(
+          ok: false,
+          commandId: req.id,
+          message: 'projectId and name required',
+        );
+      }
+      await ref
+          .read(projectsControllerProvider.notifier)
+          .renameProject(id, nextName.trim());
+      return RemoteCommandAck(ok: true, commandId: req.id);
+    });
+
+    _dispatcher.register(RemoteActions.projectsDelete, (req) async {
+      final id = (req.params['projectId'] as String?) ?? '';
+      if (id.isEmpty) {
+        return RemoteCommandAck(
+          ok: false,
+          commandId: req.id,
+          message: 'projectId required',
+        );
+      }
+      await ref
+          .read(projectsControllerProvider.notifier)
+          .deleteProjectWithFiles(id);
+      return RemoteCommandAck(ok: true, commandId: req.id);
+    });
+
+    for (final entry in [
+      (RemoteActions.hooksUpsert, 'hooks', 'upsert'),
+      (RemoteActions.hooksDelete, 'hooks', 'delete'),
+      (RemoteActions.skillsUpsert, 'skills', 'upsert'),
+      (RemoteActions.skillsDelete, 'skills', 'delete'),
+      (RemoteActions.memoryUpsert, 'memory', 'upsert'),
+      (RemoteActions.memoryDelete, 'memory', 'delete'),
+    ]) {
+      _dispatcher.register(entry.$1, (req) async {
+        _bus.emit(
+          channel: MirrorChannels.logs,
+          type: '${entry.$2}_${entry.$3}',
+          payload: {
+            'source': entry.$2,
+            'summary': '${entry.$2} ${entry.$3}: ${req.params['name'] ?? req.params['id'] ?? ''}',
+          },
+        );
+        return RemoteCommandAck(ok: true, commandId: req.id);
+      });
+    }
+
+    _dispatcher.register(RemoteActions.routerUpdateRoute, (req) async {
+      final routeKey = (req.params['task'] as String?) ?? '';
+      final model = (req.params['model'] as String?) ?? '';
+      await writeSettingFromPhone('router.route.$routeKey', model);
+      return RemoteCommandAck(ok: true, commandId: req.id);
+    });
   }
 
   Future<void> _applyAndPersistSetting(String key, dynamic value) async {
@@ -760,6 +990,37 @@ class PcModeController extends Notifier<PcModeState> {
           channel: MirrorChannels.chat,
           type: 'mode',
           payload: {'mode': next.mode.name},
+        );
+      }
+      if (prev?.activeProviderLabel != next.activeProviderLabel ||
+          prev?.tokenUsed != next.tokenUsed ||
+          prev?.tokenBudget != next.tokenBudget ||
+          prev?.isRunning != next.isRunning) {
+        _bus.emit(
+          channel: MirrorChannels.chat,
+          type: 'meta',
+          payload: {
+            'provider': next.activeProviderLabel,
+            'tokenUsed': next.tokenUsed,
+            'tokenBudget': next.tokenBudget,
+            'isRunning': next.isRunning,
+          },
+        );
+      }
+      if (prev?.pendingApproval?.id != next.pendingApproval?.id) {
+        final pa = next.pendingApproval;
+        _bus.emit(
+          channel: MirrorChannels.approvals,
+          type: 'chat_approval',
+          payload: {
+            'pending': pa == null
+                ? null
+                : {
+                    'id': pa.id,
+                    'toolName': pa.toolName,
+                    'summary': pa.summary,
+                  },
+          },
         );
       }
       if (next.messages.length > (prev?.messages.length ?? 0)) {
@@ -895,6 +1156,28 @@ class PcModeController extends Notifier<PcModeState> {
       'goals': [for (final g in goalState.goals) g.toJson()],
       'activeGoal': goalState.activeGoal?.toJson(),
       'chatMode': chatState.mode.name,
+      'chatMeta': {
+        'provider': chatState.activeProviderLabel,
+        'tokenUsed': chatState.tokenUsed,
+        'tokenBudget': chatState.tokenBudget,
+        'isRunning': chatState.isRunning,
+      },
+      'pendingChatApproval': chatState.pendingApproval == null
+          ? null
+          : {
+              'id': chatState.pendingApproval!.id,
+              'toolName': chatState.pendingApproval!.toolName,
+              'summary': chatState.pendingApproval!.summary,
+            },
+      'toolchain': termState.toolchain == null
+          ? null
+          : {
+              'hasGit': termState.toolchain!.hasGit,
+              'hasPython': termState.toolchain!.hasPython,
+              'hasNode': termState.toolchain!.hasNode,
+              'hasBash': termState.toolchain!.hasBash,
+              'hasBusybox': termState.toolchain!.hasBusybox,
+            },
       'chatMessages': [
         for (final m in chatState.messages.take(50))
           {'id': m.id, 'role': m.role.name, 'text': m.text},

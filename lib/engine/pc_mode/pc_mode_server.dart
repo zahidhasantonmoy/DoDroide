@@ -266,9 +266,11 @@ class PcModeServer {
             ? HttpStatus.ok
             : (ack.status == 'forbidden'
                   ? HttpStatus.forbidden
-                  : (ack.needsPhoneConfirmation
-                        ? HttpStatus.accepted
-                        : HttpStatus.badRequest));
+                  : (ack.status == 'conflict'
+                        ? HttpStatus.conflict
+                        : (ack.needsPhoneConfirmation
+                              ? HttpStatus.accepted
+                              : HttpStatus.badRequest)));
         await _sendJson(req, status, ack.toJson());
         return;
       }
@@ -314,6 +316,40 @@ class PcModeServer {
         return;
       }
 
+      if (path == '/api/reports/chat.md' && req.method == 'GET') {
+        final snapshot = snapshotStateProvider?.call() ?? <String, dynamic>{};
+        final msgs = (snapshot['chatMessages'] as List?) ?? const [];
+        final md = StringBuffer()
+          ..writeln('# DoDroide Chat Session Export')
+          ..writeln()
+          ..writeln('- **Generated:** `${DateTime.now().toIso8601String()}`')
+          ..writeln('- **Messages:** `${msgs.length}`')
+          ..writeln();
+        for (final m in msgs) {
+          if (m is Map) {
+            final role = (m['role'] ?? 'assistant').toString().toUpperCase();
+            md
+              ..writeln('## $role')
+              ..writeln()
+              ..writeln((m['text'] ?? '').toString())
+              ..writeln();
+          }
+        }
+        req.response.statusCode = HttpStatus.ok;
+        req.response.headers.contentType = ContentType(
+          'text',
+          'markdown',
+          charset: 'utf-8',
+        );
+        req.response.headers.set(
+          'Content-Disposition',
+          'attachment; filename="dodroide-chat-session.md"',
+        );
+        req.response.write(md.toString());
+        await req.response.close();
+        return;
+      }
+
       if (path.startsWith('/api/reports/') && path.endsWith('.md')) {
         final goalId = path
             .substring('/api/reports/'.length, path.length - 3)
@@ -327,13 +363,20 @@ class PcModeServer {
             break;
           }
         }
+        if (found == null) {
+          await _sendJson(req, HttpStatus.notFound, {
+            'ok': false,
+            'error': 'Goal not found: $goalId',
+          });
+          return;
+        }
         final md = StringBuffer()
-          ..writeln('# DoDroide Session Report: ${found?['goal'] ?? goalId}')
+          ..writeln('# DoDroide Session Report: ${found['goal'] ?? goalId}')
           ..writeln()
           ..writeln('- **Goal ID:** `$goalId`')
-          ..writeln('- **Status:** `${found?['status'] ?? 'unknown'}`')
+          ..writeln('- **Status:** `${found['status'] ?? 'unknown'}`')
           ..writeln('- **Generated:** `${DateTime.now().toIso8601String()}`');
-        if (found != null && found['plan'] is List) {
+        if (found['plan'] is List) {
           md.writeln('\n## Plan\n');
           for (final t in (found['plan'] as List)) {
             if (t is Map) {
@@ -378,6 +421,17 @@ class PcModeServer {
         'ok': false,
         'error': 'Not found: $path',
       });
+    } on StateError catch (e) {
+      final msg = e.message;
+      final lower = msg.toLowerCase();
+      final status = lower.contains('not found')
+          ? HttpStatus.notFound
+          : (lower.contains('traversal') || lower.contains('blocked secret')
+                ? HttpStatus.forbidden
+                : HttpStatus.badRequest);
+      try {
+        await _sendJson(req, status, {'ok': false, 'error': msg});
+      } catch (_) {}
     } catch (e) {
       try {
         await _sendJson(req, HttpStatus.internalServerError, {
@@ -479,6 +533,7 @@ class PcModeServer {
           }
           if (msgType == 'command') {
             final action = (decoded['action'] as String?) ?? '';
+            final reqId = decoded['reqId'];
             final params = (decoded['params'] is Map)
                 ? Map<String, dynamic>.from(decoded['params'] as Map)
                 : <String, dynamic>{};
@@ -487,7 +542,13 @@ class PcModeServer {
               action: action,
               params: params,
             );
-            ws.add(jsonEncode({'type': 'command_ack', ...ack.toJson()}));
+            ws.add(
+              jsonEncode({
+                'type': 'command_ack',
+                if (reqId != null) 'reqId': reqId,
+                ...ack.toJson(),
+              }),
+            );
           }
         } catch (e) {
           ws.add(jsonEncode({'type': 'error', 'error': e.toString()}));

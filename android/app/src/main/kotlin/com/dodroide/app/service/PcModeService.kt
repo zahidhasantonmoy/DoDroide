@@ -11,7 +11,9 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import java.net.Inet4Address
 import java.net.NetworkInterface
 
@@ -45,6 +47,8 @@ class PcModeService : Service() {
         @Volatile
         var activeWifiSignature: String? = null
             private set
+
+        const val WIFI_LOST_GRACE_MS = 30_000L
 
         /** Callback invoked when WiFi changes/disconnects and stopOnWifiChange is true. */
         var onWifiChangedCallback: (() -> Unit)? = null
@@ -139,6 +143,8 @@ class PcModeService : Service() {
 
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var wifiReceiver: BroadcastReceiver? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var pendingShutdownRunnable: Runnable? = null
     private var stopOnWifiChange: Boolean = true
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -175,17 +181,30 @@ class PcModeService : Service() {
             .build()
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onLost(network: Network) {
-                if (stopOnWifiChange) {
-                    onWifiChangedCallback?.invoke()
-                    stopSelf()
+                if (!stopOnWifiChange) return
+                // Allow a 30s grace window so brief WiFi blips that return to
+                // the same SSID/IP do not kill the PC Mode server (BUG-10).
+                cancelPendingShutdown()
+                val shutdown = Runnable {
+                    if (stopOnWifiChange) {
+                        onWifiChangedCallback?.invoke()
+                        stopSelf()
+                    }
                 }
+                pendingShutdownRunnable = shutdown
+                mainHandler.postDelayed(shutdown, WIFI_LOST_GRACE_MS)
             }
 
             override fun onAvailable(network: Network) {
                 val info = inspectWifi(applicationContext)
                 val newSig = "${info["ssid"] ?: ""}|${info["ip"] ?: ""}"
                 val prev = activeWifiSignature
+                if (prev != null && prev != "|" && newSig == prev) {
+                    cancelPendingShutdown()
+                    return
+                }
                 if (prev != null && prev != "|" && newSig != prev && stopOnWifiChange) {
+                    cancelPendingShutdown()
                     onWifiChangedCallback?.invoke()
                     stopSelf()
                 }
@@ -198,7 +217,14 @@ class PcModeService : Service() {
         }
     }
 
+    private fun cancelPendingShutdown() {
+        val r = pendingShutdownRunnable ?: return
+        pendingShutdownRunnable = null
+        mainHandler.removeCallbacks(r)
+    }
+
     private fun unregisterWifiMonitor() {
+        cancelPendingShutdown()
         val cb = networkCallback ?: return
         networkCallback = null
         try {

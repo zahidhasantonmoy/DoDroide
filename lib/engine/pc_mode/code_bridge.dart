@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:path/path.dart' as p;
 import '../../core/security/secret_guard.dart';
+import '../editor/file_version_tracker.dart';
 import '../../features/ide/diff_engine.dart';
 
 /// Exposes the active project's file tree, safe file reads, unified diff preview
@@ -10,6 +11,7 @@ class CodeBridge {
   CodeBridge({
     required this.resolveProjectRoot,
     SecretGuard? secretGuard,
+    FileVersionTracker? versionTracker,
     this.onAskAgentAboutFile,
   }) : _secretGuard =
            secretGuard ??
@@ -21,12 +23,16 @@ class CodeBridge {
                '**/*.pem',
                '**/id_rsa',
              ],
-           );
+           ),
+       _versionTracker = versionTracker ?? FileVersionTracker();
 
   final String? Function() resolveProjectRoot;
   final SecretGuard _secretGuard;
+  final FileVersionTracker _versionTracker;
   final Future<void> Function(String relPath, String snippet)?
   onAskAgentAboutFile;
+
+  FileVersionTracker get versionTracker => _versionTracker;
 
   String _safeResolve(String relativePath) {
     final root = resolveProjectRoot();
@@ -87,11 +93,13 @@ class CodeBridge {
       throw StateError('File not found: $relativePath');
     }
     final content = await file.readAsString();
+    final version = _versionTracker.recordRead(relativePath, content);
     return {
       'path': relativePath,
       'name': p.basename(relativePath),
       'content': content,
       'size': content.length,
+      'versionHash': version.contentHash,
     };
   }
 
@@ -133,18 +141,57 @@ class CodeBridge {
   }
 
   /// Saves edits through the phone storage path (blocked secret paths rejected).
+  ///
+  /// When [expectedHash] is provided and [forceOverwrite] is false, verifies
+  /// the live on-disk SHA-256 hash before writing so concurrent phone edits are
+  /// never silently overwritten (throws [SaveConflictException]).
   Future<Map<String, dynamic>> saveFile(
     String relativePath,
-    String content,
-  ) async {
+    String content, {
+    String? expectedHash,
+    bool forceOverwrite = false,
+  }) async {
     if (_isBlockedSecretPath(relativePath)) {
       throw StateError('Blocked secret path: $relativePath');
     }
     final full = _safeResolve(relativePath);
     final file = File(full);
+    if (!forceOverwrite &&
+        expectedHash != null &&
+        expectedHash.isNotEmpty &&
+        await file.exists()) {
+      final diskContent = await file.readAsString();
+      final diskHash = FileVersionTracker.hashOf(diskContent);
+      if (diskHash != expectedHash) {
+        final now = DateTime.now();
+        throw SaveConflictException(
+          path: relativePath,
+          expectedBaseHash: expectedHash,
+          currentVersion: FileVersionInfo(
+            contentHash: diskHash,
+            mtime: now,
+            lastWriterDevice: 'phone',
+            lastWriterTs: now,
+          ),
+          currentContent: diskContent,
+          incomingContent: content,
+        );
+      }
+    }
     await file.parent.create(recursive: true);
     await file.writeAsString(content);
-    return {'ok': true, 'path': relativePath, 'size': content.length};
+    final nextVersion = _versionTracker.commitSave(
+      path: relativePath,
+      content: content,
+      writerDevice: 'web',
+      forceOverwrite: true,
+    );
+    return {
+      'ok': true,
+      'path': relativePath,
+      'size': content.length,
+      'versionHash': nextVersion.contentHash,
+    };
   }
 
   /// Uploads a file (base64 encoded) into the active project via drag-and-drop.
