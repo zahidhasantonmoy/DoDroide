@@ -24,6 +24,7 @@ import '../../engine/router/provider_health_monitor.dart';
 import '../../engine/router/router_v2_models.dart';
 import '../../platform/pc_mode_channel.dart';
 import '../browser/browser_controller.dart';
+import '../browser/browser_engine.dart';
 import '../chat/chat_controller.dart';
 import '../config/config_models.dart';
 import '../config/config_repository.dart';
@@ -246,6 +247,26 @@ class PcModeController extends Notifier<PcModeState> {
         commandId: req.id,
         data: {'approved': approved},
       );
+    });
+
+    _dispatcher.register(RemoteActions.chatSetAutoApprove, (req) async {
+      final enabled = req.params['enabled'] == true;
+      ref.read(chatControllerProvider.notifier).setAutoApprove(enabled);
+      return RemoteCommandAck(
+        ok: true,
+        commandId: req.id,
+        data: {'autoApprove': enabled},
+      );
+    });
+
+    _dispatcher.register(RemoteActions.chatClear, (req) async {
+      ref.read(chatControllerProvider.notifier).clearSession();
+      _bus.emit(
+        channel: MirrorChannels.chat,
+        type: 'cleared',
+        payload: const {},
+      );
+      return RemoteCommandAck(ok: true, commandId: req.id);
     });
 
     _dispatcher.register(RemoteActions.modeSet, (req) async {
@@ -728,29 +749,56 @@ class PcModeController extends Notifier<PcModeState> {
     });
 
     // Wire previously unregistered RemoteActions (BUG-08).
-    _dispatcher.register(RemoteActions.browserClick, (req) async {
-      _bus.emit(
-        channel: MirrorChannels.browser,
-        type: 'action',
-        payload: {'kind': 'click', 'params': req.params},
-      );
+    _dispatcher.register(RemoteActions.browserOpen, (req) async {
+      final url = (req.params['url'] as String?) ?? '';
+      if (url.trim().isEmpty) {
+        return RemoteCommandAck(
+          ok: false,
+          commandId: req.id,
+          message: 'URL required',
+        );
+      }
+      final snap = await ref.read(browserEngineProvider).open(url.trim());
       return RemoteCommandAck(
         ok: true,
         commandId: req.id,
-        message: 'Browser click forwarded',
+        data: {'url': snap.url, 'title': snap.title},
+      );
+    });
+
+    _dispatcher.register(RemoteActions.browserScroll, (req) async {
+      final dir = (req.params['direction'] as String?) ?? 'down';
+      final px = (req.params['pixels'] as num?)?.toInt() ?? 500;
+      await ref.read(browserEngineProvider).scroll(direction: dir, pixels: px);
+      return RemoteCommandAck(ok: true, commandId: req.id);
+    });
+
+    _dispatcher.register(RemoteActions.browserClick, (req) async {
+      final refId = (req.params['ref'] as num?)?.toInt();
+      final selector = req.params['selector'] as String?;
+      final text = req.params['text'] as String?;
+      final snap = await ref
+          .read(browserEngineProvider)
+          .click(ref: refId, selector: selector, text: text);
+      return RemoteCommandAck(
+        ok: true,
+        commandId: req.id,
+        data: {'url': snap.url, 'title': snap.title},
       );
     });
 
     _dispatcher.register(RemoteActions.browserType, (req) async {
-      _bus.emit(
-        channel: MirrorChannels.browser,
-        type: 'action',
-        payload: {'kind': 'type', 'params': req.params},
-      );
+      final refId = (req.params['ref'] as num?)?.toInt();
+      final selector = req.params['selector'] as String?;
+      final text = (req.params['text'] as String?) ?? '';
+      final submit = req.params['submit'] == true;
+      final snap = await ref
+          .read(browserEngineProvider)
+          .type(ref: refId, selector: selector, text: text, submit: submit);
       return RemoteCommandAck(
         ok: true,
         commandId: req.id,
-        message: 'Browser type forwarded',
+        data: {'url': snap.url, 'title': snap.title},
       );
     });
 
@@ -995,7 +1043,8 @@ class PcModeController extends Notifier<PcModeState> {
       if (prev?.activeProviderLabel != next.activeProviderLabel ||
           prev?.tokenUsed != next.tokenUsed ||
           prev?.tokenBudget != next.tokenBudget ||
-          prev?.isRunning != next.isRunning) {
+          prev?.isRunning != next.isRunning ||
+          prev?.autoApprove != next.autoApprove) {
         _bus.emit(
           channel: MirrorChannels.chat,
           type: 'meta',
@@ -1004,6 +1053,7 @@ class PcModeController extends Notifier<PcModeState> {
             'tokenUsed': next.tokenUsed,
             'tokenBudget': next.tokenBudget,
             'isRunning': next.isRunning,
+            'autoApprove': next.autoApprove,
           },
         );
       }
@@ -1079,12 +1129,20 @@ class PcModeController extends Notifier<PcModeState> {
       if (prev?.currentUrl != next.currentUrl ||
           prev?.isPaused != next.isPaused ||
           prev?.isTakeOver != next.isTakeOver ||
+          prev?.isLoading != next.isLoading ||
+          prev?.agentActivity != next.agentActivity ||
+          prev?.agentIsDriving != next.agentIsDriving ||
+          prev?.lastSnapshot != next.lastSnapshot ||
           prev?.actions.length != next.actions.length ||
           prev?.capturedApis.length != next.capturedApis.length) {
         _browserBridge.emitState(
           url: next.currentUrl,
           isPaused: next.isPaused,
           isTakeOver: next.isTakeOver,
+          isLoading: next.isLoading,
+          agentActivity: next.agentActivity,
+          agentIsDriving: next.agentIsDriving,
+          snapshot: next.lastSnapshot,
           actions: [
             for (final a in next.actions.take(40))
               {'kind': a.kind.name, 'detail': a.target},
@@ -1161,6 +1219,7 @@ class PcModeController extends Notifier<PcModeState> {
         'tokenUsed': chatState.tokenUsed,
         'tokenBudget': chatState.tokenBudget,
         'isRunning': chatState.isRunning,
+        'autoApprove': chatState.autoApprove,
       },
       'pendingChatApproval': chatState.pendingApproval == null
           ? null
@@ -1190,6 +1249,11 @@ class PcModeController extends Notifier<PcModeState> {
         'url': browserState.currentUrl,
         'isPaused': browserState.isPaused,
         'isTakeOver': browserState.isTakeOver,
+        'isLoading': browserState.isLoading,
+        'agentActivity': browserState.agentActivity,
+        'agentIsDriving': browserState.agentIsDriving,
+        if (browserState.lastSnapshot != null)
+          'snapshot': browserState.lastSnapshot,
         'actions': [
           for (final a in browserState.actions.take(40))
             {'kind': a.kind.name, 'detail': a.target},

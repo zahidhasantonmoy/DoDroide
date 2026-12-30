@@ -179,6 +179,7 @@ class ChatState {
   const ChatState({
     this.sessionId = 'default',
     this.mode = AgentMode.fast,
+    this.autoApprove = false,
     this.messages = const [],
     this.isRunning = false,
     this.tokenUsagePct = 0,
@@ -197,6 +198,9 @@ class ChatState {
 
   final String sessionId;
   final AgentMode mode;
+  /// When true, `ask`-tier tool calls auto-approve in Build mode.
+  /// `deny` rules and `blockedCommands` in permissions.json remain enforced.
+  final bool autoApprove;
   final List<ChatMessage> messages;
   final bool isRunning;
   final int tokenUsagePct;
@@ -223,6 +227,7 @@ class ChatState {
   ChatState copyWith({
     String? sessionId,
     AgentMode? mode,
+    bool? autoApprove,
     List<ChatMessage>? messages,
     bool? isRunning,
     int? tokenUsagePct,
@@ -245,6 +250,7 @@ class ChatState {
     return ChatState(
       sessionId: sessionId ?? this.sessionId,
       mode: mode ?? this.mode,
+      autoApprove: autoApprove ?? this.autoApprove,
       messages: messages ?? this.messages,
       isRunning: isRunning ?? this.isRunning,
       tokenUsagePct: tokenUsagePct ?? this.tokenUsagePct,

@@ -95,6 +95,10 @@ class ChatController extends Notifier<ChatState> {
     state = state.copyWith(mode: mode);
   }
 
+  void setAutoApprove(bool enabled) {
+    state = state.copyWith(autoApprove: enabled);
+  }
+
   /// Clears the "AGENTS.md reloaded" chip after a few seconds.
   void _scheduleAgentsMdNoticeDismiss() {
     _agentsMdNoticeTimer?.cancel();
@@ -852,6 +856,9 @@ class ChatController extends Notifier<ChatState> {
         providers: providers,
         conversation: llmHistory,
         requestApproval: (toolName, args, summary) async {
+          if (state.autoApprove) {
+            return true;
+          }
           final id = 'apr_${DateTime.now().millisecondsSinceEpoch}';
           _approvalCompleter = Completer<bool>();
           state = state.copyWith(

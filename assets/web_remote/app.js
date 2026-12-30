@@ -29,6 +29,33 @@
 
   const $ = (id) => document.getElementById(id);
 
+  async function copyText(raw, label) {
+    const text = String(raw || '');
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        showToast((label || 'Copied') + '!', 'success');
+        return true;
+      }
+    } catch (_) {}
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      showToast(ok ? (label || 'Copied') + '!' : 'Copy failed', ok ? 'success' : 'warning');
+      return ok;
+    } catch (_) {
+      showToast('Copy failed', 'warning');
+      return false;
+    }
+  }
+
   function showToast(msg, type) {
     const stack = $('toast-stack');
     if (!stack) return;
@@ -458,10 +485,64 @@
   });
 
   $('terminal-new-btn').addEventListener('click', () => sendCommand('terminal.create', {}));
+  if ($('chat-undo-btn')) {
+    $('chat-undo-btn').addEventListener('click', async () => {
+      const ack = await sendCommand('checkpoint.rollback', {});
+      showToast((ack && ack.message) || 'Rolled back last edit', ack && ack.ok ? 'success' : 'warning');
+    });
+  }
+  if ($('chat-export-btn')) {
+    $('chat-export-btn').addEventListener('click', () => {
+      window.open('/api/reports/chat.md?token=' + encodeURIComponent(token));
+    });
+  }
+  if ($('chat-clear-btn')) {
+    $('chat-clear-btn').addEventListener('click', async () => {
+      await sendCommand('chat.clear', {});
+      renderedMsgIds.clear();
+      renderedMsgNodes.clear();
+      const feed = $('chat-messages');
+      if (feed) {
+        feed.querySelectorAll('.msg').forEach((n) => n.remove());
+        const empty = $('chat-empty-state');
+        if (empty) empty.classList.remove('hidden');
+      }
+      showToast('Chat cleared', 'success');
+    });
+  }
+  if ($('auto-approve-toggle')) {
+    $('auto-approve-toggle').addEventListener('change', async (e) => {
+      const enabled = !!e.target.checked;
+      const ack = await sendCommand('chat.set_auto_approve', { enabled });
+      if (!ack || !ack.ok) {
+        e.target.checked = !enabled;
+        showToast((ack && ack.message) || 'Failed to update auto-approve', 'warning');
+        return;
+      }
+      showToast(enabled ? 'Auto-approve ON (deny rules stay enforced)' : 'Auto-approve OFF', enabled ? 'warning' : 'success');
+    });
+  }
+
   $('browser-pause-btn').addEventListener('click', () => sendCommand('browser.pause', {}));
   $('browser-takeover-btn').addEventListener('click', () => sendCommand('browser.take_over', {}));
   $('browser-stop-btn').addEventListener('click', () => sendCommand('browser.stop', {}));
   $('browser-export-btn').addEventListener('click', () => sendCommand('browser.export_apis', {}));
+  if ($('browser-url-form')) {
+    $('browser-url-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const raw = ($('browser-url-input').value || '').trim();
+      if (!raw) return;
+      const ack = await sendCommand('browser.open', { url: raw });
+      if (!ack || !ack.ok) showToast((ack && ack.message) || 'Failed to open URL', 'warning');
+      else showToast('Opening ' + raw, 'sync');
+    });
+  }
+  if ($('browser-scroll-up')) {
+    $('browser-scroll-up').addEventListener('click', () => sendCommand('browser.scroll', { direction: 'up', pixels: 500 }));
+  }
+  if ($('browser-scroll-down')) {
+    $('browser-scroll-down').addEventListener('click', () => sendCommand('browser.scroll', { direction: 'down', pixels: 500 }));
+  }
 
   $('gh-refresh-btn').addEventListener('click', () => sendCommand('github.action', { op: 'refresh' }));
   $('gh-sync-btn').addEventListener('click', () => sendCommand('github.action', { op: 'pull' }));
@@ -569,14 +650,47 @@
     } else {
       projectsCache.forEach((p) => {
         const li = document.createElement('li');
-        li.textContent = (p.id === activeProjectId ? '● ' : '') + p.name + ' (' + (p.branch || 'main') + ')';
-        li.style.cursor = 'pointer';
-        li.onclick = () => {
+        li.className = 'list-row-flex';
+        const nameSpan = document.createElement('span');
+        nameSpan.textContent = (p.id === activeProjectId ? '● ' : '') + p.name + ' (' + (p.branch || 'main') + ')';
+        nameSpan.style.cursor = 'pointer';
+        nameSpan.style.flex = '1';
+        nameSpan.onclick = () => {
           sendCommand('projects.switch', { projectId: p.id });
           activeProjectId = p.id;
+          preloadFilePaths();
           renderProjectsAndGoals();
           showToast('Switched to project ' + p.name);
         };
+        const actions = document.createElement('div');
+        actions.className = 'row-actions';
+        const ren = document.createElement('button');
+        ren.type = 'button';
+        ren.className = 'btn-ghost btn-sm';
+        ren.textContent = 'Rename';
+        ren.onclick = async (ev) => {
+          ev.stopPropagation();
+          const next = prompt('Rename project "' + p.name + '" to:', p.name);
+          if (next && next.trim() && next.trim() !== p.name) {
+            await sendCommand('projects.rename', { projectId: p.id, name: next.trim() });
+            showToast('Renamed project → ' + next.trim(), 'success');
+          }
+        };
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'btn-ghost btn-sm';
+        del.textContent = 'Delete';
+        del.onclick = async (ev) => {
+          ev.stopPropagation();
+          if (prompt('Type DELETE to remove project "' + p.name + '":') === 'DELETE') {
+            await sendCommand('projects.delete', { projectId: p.id });
+            showToast('Deleted project ' + p.name, 'warning');
+          }
+        };
+        actions.appendChild(ren);
+        actions.appendChild(del);
+        li.appendChild(nameSpan);
+        li.appendChild(actions);
         pList.appendChild(li);
       });
     }
@@ -587,7 +701,27 @@
     } else {
       goalsCache.forEach((g) => {
         const li = document.createElement('li');
-        li.textContent = `${g.goal || g.id} · ${g.status || ''}`;
+        li.className = 'list-row-flex';
+        const label = document.createElement('span');
+        label.textContent = `${g.goal || g.id} · ${g.status || ''}`;
+        label.style.flex = '1';
+        const actions = document.createElement('div');
+        actions.className = 'row-actions';
+        const toggleBtn = document.createElement('button');
+        toggleBtn.type = 'button';
+        toggleBtn.className = 'btn-ghost btn-sm';
+        toggleBtn.textContent = g.status === 'running' ? 'Pause' : 'Resume';
+        toggleBtn.onclick = () =>
+          sendCommand(g.status === 'running' ? 'goal.pause' : 'goal.resume', { goalId: g.id });
+        const stopBtn = document.createElement('button');
+        stopBtn.type = 'button';
+        stopBtn.className = 'btn-ghost btn-sm';
+        stopBtn.textContent = 'Stop';
+        stopBtn.onclick = () => sendCommand('goal.stop', { goalId: g.id });
+        actions.appendChild(toggleBtn);
+        actions.appendChild(stopBtn);
+        li.appendChild(label);
+        li.appendChild(actions);
         gList.appendChild(li);
       });
     }
@@ -628,7 +762,20 @@
         sList.innerHTML = '';
         data.pcMode.sessions.forEach((sess) => {
           const li = document.createElement('li');
-          li.textContent = `${sess.deviceLabel || sess.id} · ${sess.connected ? 'online' : 'offline'}`;
+          li.className = 'list-row-flex';
+          const info = document.createElement('span');
+          info.textContent = `${sess.deviceLabel || sess.id} · ${sess.connected ? 'online' : 'offline'}`;
+          const rev = document.createElement('button');
+          rev.type = 'button';
+          rev.className = 'btn-ghost btn-sm';
+          rev.textContent = 'Revoke';
+          rev.onclick = async () => {
+            await sendCommand('pc_mode.revoke_session', { sessionId: sess.id });
+            showToast('Revoked session ' + (sess.deviceLabel || sess.id), 'warning');
+            hydrateSettings();
+          };
+          li.appendChild(info);
+          li.appendChild(rev);
           sList.appendChild(li);
         });
       }
@@ -786,10 +933,7 @@
         btn.type = 'button';
         btn.className = 'code-copy-btn';
         btn.textContent = 'Copy';
-        btn.onclick = () => {
-          navigator.clipboard && navigator.clipboard.writeText(inner);
-          showToast('Code copied', 'success');
-        };
+        btn.onclick = () => copyText(inner, 'Code copied');
         pre.appendChild(btn);
         target.appendChild(pre);
       } else {
@@ -798,6 +942,7 @@
           .replace(/&/g, '&amp;')
           .replace(/</g, '&lt;')
           .replace(/>/g, '&gt;')
+          .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
           .replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>')
           .replace(/\n/g, '<br>');
         target.appendChild(span);
@@ -811,6 +956,7 @@
     if (payload.id && renderedMsgIds.has(payload.id)) {
       const existing = renderedMsgNodes.get(payload.id);
       if (existing) {
+        existing.dataset.rawText = String(payload.text || '');
         const body = existing.querySelector('.msg-body');
         if (body) {
           body.innerHTML = '';
@@ -830,10 +976,20 @@
     const el = document.createElement('div');
     const role = payload.role || 'assistant';
     el.className = 'msg ' + role;
-    const tag = document.createElement('div');
+    el.dataset.rawText = String(payload.text || '');
+    const hdr = document.createElement('div');
+    hdr.className = 'msg-header';
+    const tag = document.createElement('span');
     tag.className = 'msg-role-tag';
     tag.textContent = role === 'user' ? 'You' : (role === 'assistant' ? 'DoDroide' : role);
-    el.appendChild(tag);
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'msg-copy-btn';
+    copyBtn.textContent = 'Copy';
+    copyBtn.onclick = () => copyText(el.dataset.rawText || '', role === 'user' ? 'Prompt copied' : 'Copied');
+    hdr.appendChild(tag);
+    hdr.appendChild(copyBtn);
+    el.appendChild(hdr);
     const body = document.createElement('div');
     body.className = 'msg-body';
     renderRichText(body, payload.text || '');
@@ -850,12 +1006,122 @@
   function updateChatMeta(meta) {
     const bar = $('chat-meta-bar');
     if (!bar || !meta) return;
+    bar.classList.remove('hidden');
     const prov = meta.provider || '—';
     const used = meta.tokenUsed || 0;
     const budget = meta.tokenBudget || 0;
-    if (prov !== '—' || budget > 0) bar.classList.remove('hidden');
     if ($('chat-provider-pill')) $('chat-provider-pill').textContent = 'Provider: ' + prov;
     if ($('chat-context-pill')) $('chat-context-pill').textContent = budget > 0 ? `Tokens: ${used}/${budget}` : `Tokens: ${used}`;
+    if (meta.autoApprove !== undefined && $('auto-approve-toggle')) {
+      $('auto-approve-toggle').checked = !!meta.autoApprove;
+    }
+  }
+
+  function renderBrowserState(p) {
+    if (!p) return;
+    const hasSession = !!(p.url && p.url !== 'about:blank') || p.agentIsDriving || (p.actions && p.actions.length > 0);
+    ['browser-pause-btn', 'browser-takeover-btn', 'browser-stop-btn', 'browser-export-btn'].forEach((id) => {
+      const btn = $(id);
+      if (btn) btn.disabled = !hasSession;
+    });
+    if ($('browser-pause-btn')) $('browser-pause-btn').textContent = p.isPaused ? 'Resume' : 'Pause';
+    if ($('browser-takeover-btn')) $('browser-takeover-btn').textContent = p.isTakeOver ? 'Hand back' : 'Take over';
+    if (p.url) {
+      if ($('browser-url')) $('browser-url').textContent = p.url;
+      if ($('browser-url-input') && document.activeElement !== $('browser-url-input')) {
+        $('browser-url-input').value = p.url;
+      }
+    }
+    const actBanner = $('browser-activity-banner');
+    if (actBanner) {
+      if (p.agentActivity) {
+        $('browser-activity-text').textContent = p.agentActivity;
+        actBanner.classList.remove('hidden');
+      } else {
+        actBanner.classList.add('hidden');
+      }
+    }
+    if (p.dataUrl) {
+      $('browser-frame').src = p.dataUrl;
+      $('browser-frame').classList.remove('hidden');
+      $('browser-idle-placeholder').classList.add('hidden');
+    }
+    if (p.snapshot) {
+      const snap = p.snapshot;
+      $('browser-idle-placeholder').classList.add('hidden');
+      const domPanel = $('browser-dom-panel');
+      if (domPanel) domPanel.classList.remove('hidden');
+      if ($('browser-dom-title')) {
+        $('browser-dom-title').textContent = snap.title ? `Live DOM · ${snap.title}` : 'Live Page DOM';
+      }
+      const blk = $('browser-blocker-banner');
+      if (blk) {
+        if (snap.blocker) {
+          blk.textContent = 'Blocker detected: ' + snap.blocker + ' — click Take over to complete it on your phone.';
+          blk.classList.remove('hidden');
+        } else {
+          blk.classList.add('hidden');
+        }
+      }
+      const elsHost = $('browser-dom-elements');
+      if (elsHost) {
+        elsHost.innerHTML = '';
+        (snap.elements || []).slice(0, 30).forEach((el) => {
+          const row = document.createElement('div');
+          row.className = 'dom-el-row';
+          const refBadge = document.createElement('span');
+          refBadge.className = 'dom-el-ref';
+          refBadge.textContent = '[' + el.ref + '] <' + (el.tag || 'el') + '>';
+          const lbl = document.createElement('span');
+          lbl.className = 'dom-el-label';
+          lbl.title = el.href || el.label || '';
+          lbl.textContent = el.label || el.href || '(element)';
+          row.appendChild(refBadge);
+          row.appendChild(lbl);
+          if ((el.tag || '').toLowerCase() === 'input' || (el.tag || '').toLowerCase() === 'textarea') {
+            const typeBtn = document.createElement('button');
+            typeBtn.type = 'button';
+            typeBtn.className = 'btn-ghost btn-sm';
+            typeBtn.textContent = 'Type';
+            typeBtn.onclick = () => {
+              const txt = prompt('Type into [' + el.ref + '] ' + (el.label || 'input') + ':');
+              if (txt !== null) {
+                sendCommand('browser.type', { ref: el.ref, text: txt, submit: false });
+              }
+            };
+            row.appendChild(typeBtn);
+          }
+          const clkBtn = document.createElement('button');
+          clkBtn.type = 'button';
+          clkBtn.className = 'btn-primary btn-sm';
+          clkBtn.textContent = 'Click';
+          clkBtn.onclick = () => sendCommand('browser.click', { ref: el.ref });
+          row.appendChild(clkBtn);
+          elsHost.appendChild(row);
+        });
+      }
+      if ($('browser-dom-text')) {
+        $('browser-dom-text').textContent = snap.visibleText || '';
+      }
+    }
+    if (Array.isArray(p.actions)) {
+      const ul = $('browser-actions');
+      ul.innerHTML = '';
+      p.actions.forEach((a) => {
+        const li = document.createElement('li');
+        li.textContent = `${a.kind}: ${a.detail || ''}`;
+        ul.appendChild(li);
+      });
+    }
+    if (Array.isArray(p.capturedApis)) {
+      const ul = $('browser-apis');
+      ul.innerHTML = '';
+      p.capturedApis.forEach((a) => {
+        const li = document.createElement('li');
+        li.textContent = `${a.method} ${a.url} (${a.status || ''})`;
+        ul.appendChild(li);
+      });
+    }
   }
 
   function updateToolchainBanner(tc) {
@@ -1032,6 +1298,15 @@
         $('mode-pill').textContent = p.mode.charAt(0).toUpperCase() + p.mode.slice(1);
       } else if (ev.type === 'meta') {
         updateChatMeta(p);
+      } else if (ev.type === 'cleared') {
+        renderedMsgIds.clear();
+        renderedMsgNodes.clear();
+        const feed = $('chat-messages');
+        if (feed) {
+          feed.querySelectorAll('.msg').forEach((n) => n.remove());
+          const empty = $('chat-empty-state');
+          if (empty) empty.classList.remove('hidden');
+        }
       } else {
         appendChat(p);
       }
@@ -1046,30 +1321,7 @@
       if (wl && p.wifiSsid) wl.textContent = p.wifiSsid;
       if (p.globalViewOnly === true) $('view-only-toggle').checked = true;
     } else if (ch === 'browser') {
-      if (p.url) $('browser-url').textContent = p.url;
-      if (p.dataUrl) {
-        $('browser-frame').src = p.dataUrl;
-        $('browser-frame').classList.remove('hidden');
-        $('browser-idle-placeholder').classList.add('hidden');
-      }
-      if (Array.isArray(p.actions)) {
-        const ul = $('browser-actions');
-        ul.innerHTML = '';
-        p.actions.forEach((a) => {
-          const li = document.createElement('li');
-          li.textContent = `${a.kind}: ${a.detail || ''}`;
-          ul.appendChild(li);
-        });
-      }
-      if (Array.isArray(p.capturedApis)) {
-        const ul = $('browser-apis');
-        ul.innerHTML = '';
-        p.capturedApis.forEach((a) => {
-          const li = document.createElement('li');
-          li.textContent = `${a.method} ${a.url} (${a.status || ''})`;
-          ul.appendChild(li);
-        });
-      }
+      renderBrowserState(p);
     } else if (ch === 'settings') {
       if (ev.type === 'settings_changed') {
         const obj = {};
@@ -1203,6 +1455,7 @@
       if (snap.activeGoal) renderGoal(snap.activeGoal);
       else renderUsageTierBar(null);
       if (snap.chatMeta) updateChatMeta(snap.chatMeta);
+      if (snap.browser) renderBrowserState(snap.browser);
       if (snap.pendingChatApproval !== undefined) renderChatApproval(snap.pendingChatApproval);
       if (snap.toolchain) updateToolchainBanner(snap.toolchain);
       if (snap.settings) applySettingsToDom(snap.settings);

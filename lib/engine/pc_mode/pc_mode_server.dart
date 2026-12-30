@@ -150,9 +150,8 @@ class PcModeServer {
         await _handlePairPost(req);
         return;
       }
-      if (path == '/favicon.ico') {
-        req.response.statusCode = HttpStatus.noContent;
-        await req.response.close();
+      if (path == '/favicon.ico' || path == '/favicon.jpg') {
+        await _serveAsset(req, 'assets/web_remote/favicon.jpg', 'image/jpeg');
         return;
       }
       if (path == '/styles.css' ||

@@ -105,6 +105,7 @@ class BrowserState {
     this.webViewSpawned = false,
     this.agentActivity,
     this.agentIsDriving = false,
+    this.lastSnapshot,
   });
 
   final String currentUrl;
@@ -129,6 +130,10 @@ class BrowserState {
   /// in control and offer Take over.
   final bool agentIsDriving;
 
+  /// Latest distilled DOM snapshot (`url`, `title`, `blocker`, `elements`,
+  /// `visibleText`, `lastInteraction`) streamed live to PC Mode Web Desktop.
+  final Map<String, dynamic>? lastSnapshot;
+
   BrowserState copyWith({
     String? currentUrl,
     bool? isLoading,
@@ -147,6 +152,7 @@ class BrowserState {
     String? agentActivity,
     bool clearAgentActivity = false,
     bool? agentIsDriving,
+    Map<String, dynamic>? lastSnapshot,
   }) {
     return BrowserState(
       currentUrl: currentUrl ?? this.currentUrl,
@@ -169,6 +175,7 @@ class BrowserState {
           ? null
           : (agentActivity ?? this.agentActivity),
       agentIsDriving: agentIsDriving ?? this.agentIsDriving,
+      lastSnapshot: lastSnapshot ?? this.lastSnapshot,
     );
   }
 }

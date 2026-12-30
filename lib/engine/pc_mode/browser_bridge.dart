@@ -89,7 +89,7 @@ class BrowserBridge {
     return true;
   }
 
-  /// Emits the browser agent metadata snapshot (URL, actions, captured APIs, approval).
+  /// Emits the browser agent metadata snapshot (URL, actions, captured APIs, approval, live DOM).
   void emitState({
     required String url,
     required bool isPaused,
@@ -97,6 +97,10 @@ class BrowserBridge {
     required List<Map<String, dynamic>> actions,
     required List<Map<String, dynamic>> capturedApis,
     Map<String, dynamic>? pendingApproval,
+    String? agentActivity,
+    bool agentIsDriving = false,
+    bool isLoading = false,
+    Map<String, dynamic>? snapshot,
   }) {
     bus.emit(
       channel: MirrorChannels.browser,
@@ -105,8 +109,12 @@ class BrowserBridge {
         'url': url,
         'isPaused': isPaused,
         'isTakeOver': isTakeOver,
+        'isLoading': isLoading,
+        'agentActivity': agentActivity,
+        'agentIsDriving': agentIsDriving,
         'actions': actions,
         'capturedApis': capturedApis,
+        if (snapshot != null) 'snapshot': snapshot,
         if (pendingApproval != null) 'pendingApproval': pendingApproval,
       },
     );

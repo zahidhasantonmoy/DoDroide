@@ -270,16 +270,28 @@ class BrowserEngine implements BrowserAutomationDriver {
       final jsonStr = _decodeJsString(raw);
       final decoded = jsonDecode(jsonStr) as Map<String, dynamic>;
       final rawEls = (decoded['elements'] as List<dynamic>?) ?? const [];
-      return BrowserSnapshot(
+      final elements = rawEls
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+      final snap = BrowserSnapshot(
         url: (decoded['url'] as String?) ?? currentUrl,
         title: (decoded['title'] as String?) ?? '',
         blocker: decoded['blocker'] as String?,
-        elements: rawEls
-            .whereType<Map>()
-            .map((e) => Map<String, dynamic>.from(e))
-            .toList(),
+        elements: elements,
         visibleText: (decoded['visibleText'] as String?) ?? '',
       );
+      _ref.read(browserControllerProvider.notifier).updateSnapshot({
+        'url': snap.url,
+        'title': snap.title,
+        if (snap.blocker != null) 'blocker': snap.blocker,
+        'elements': elements.take(40).toList(),
+        'visibleText': snap.visibleText.length > 1500
+            ? '${snap.visibleText.substring(0, 1500)}…'
+            : snap.visibleText,
+        'updatedAt': DateTime.now().toIso8601String(),
+      });
+      return snap;
     } catch (e) {
       return BrowserSnapshot(
         url: currentUrl,

@@ -176,6 +176,11 @@ class BrowserController extends Notifier<BrowserState> {
     state = state.copyWith(clearAgentActivity: true, agentIsDriving: false);
   }
 
+  /// Stores the latest distilled DOM snapshot for live Web Desktop mirroring.
+  void updateSnapshot(Map<String, dynamic> snapshot) {
+    state = state.copyWith(lastSnapshot: snapshot);
+  }
+
   /// Requests explicit user confirmation before any form submit or login.
   Future<bool> requestApproval({
     required BrowserActionKind kind,

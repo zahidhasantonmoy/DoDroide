@@ -329,6 +329,14 @@ void main() {
     expect(await dir.exists(), isTrue);
     await for (final entity in dir.list(recursive: true)) {
       if (entity is! File) continue;
+      final lower = entity.path.toLowerCase();
+      if (lower.endsWith('.jpg') ||
+          lower.endsWith('.jpeg') ||
+          lower.endsWith('.png') ||
+          lower.endsWith('.ico') ||
+          lower.endsWith('.webp')) {
+        continue;
+      }
       final content = await entity.readAsString();
       expect(
         content.contains('https://') || content.contains('http://cdn'),

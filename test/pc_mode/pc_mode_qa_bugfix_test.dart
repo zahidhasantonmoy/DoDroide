@@ -275,5 +275,75 @@ void main() {
       expect(ep.name, 'cheapllm');
       expect(ctrl, isNotNull);
     });
+
+    test('Run 3: favicon served pre-auth, BrowserBridge emits live DOM, chat.set_auto_approve concurrent', () async {
+      final tmp = await Directory.systemTemp.createTemp('dodroide_r3_');
+      addTearDown(() async {
+        if (await tmp.exists()) await tmp.delete(recursive: true);
+      });
+
+      final pairing = PairingManager();
+      final bus = LiveMirrorBus();
+      final dispatcher = CommandDispatcher(pairingManager: pairing);
+      final termBridge = TerminalBridge(bus: bus);
+      final codeBridge = CodeBridge(resolveProjectRoot: () => tmp.path);
+      final browserBridge = BrowserBridge(bus: bus);
+      final server = PcModeServer(
+        pairingManager: pairing,
+        bus: bus,
+        commandDispatcher: dispatcher,
+        terminalBridge: termBridge,
+        codeBridge: codeBridge,
+        browserBridge: browserBridge,
+      );
+      final url = await server.start(bindIp: '127.0.0.1', overridePort: 0);
+      addTearDown(() async => await server.dispose());
+
+      // Public favicon endpoints return 200 image/jpeg without pairing token.
+      final favJpg = await http.get(Uri.parse('$url/favicon.jpg'));
+      final favIco = await http.get(Uri.parse('$url/favicon.ico'));
+      expect(favJpg.statusCode, 200);
+      expect(favJpg.headers['content-type'], contains('image/jpeg'));
+      expect(favJpg.bodyBytes.length, greaterThan(1000));
+      expect(favIco.statusCode, 200);
+
+      // BrowserBridge emits live DOM snapshot + agentActivity.
+      final seen = <MirrorEvent>[];
+      final sub = bus.stream.listen(seen.add);
+      browserBridge.emitState(
+        url: 'https://example.com',
+        isPaused: false,
+        isTakeOver: false,
+        agentActivity: 'Clicking [ref 1] Learn more',
+        agentIsDriving: true,
+        actions: const [
+          {'kind': 'click', 'detail': 'Learn more'},
+        ],
+        capturedApis: const [],
+        snapshot: const {
+          'title': 'Example Domain',
+          'elements': [
+            {'ref': 1, 'tag': 'a', 'label': 'Learn more', 'href': 'https://iana.org'},
+          ],
+          'visibleText': 'Example Domain',
+        },
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await sub.cancel();
+      final bEv = seen.lastWhere((e) => e.channel == MirrorChannels.browser);
+      expect(bEv.payload['agentActivity'], 'Clicking [ref 1] Learn more');
+      expect(bEv.payload['agentIsDriving'], isTrue);
+      expect((bEv.payload['snapshot'] as Map)['title'], 'Example Domain');
+
+      // New actions are registered in RemoteActions.all / concurrent.
+      expect(RemoteActions.all, containsAll([
+        RemoteActions.chatSetAutoApprove,
+        RemoteActions.chatClear,
+        RemoteActions.browserOpen,
+        RemoteActions.browserScroll,
+      ]));
+      expect(RemoteActions.concurrent, contains(RemoteActions.chatSetAutoApprove));
+      expect(RemoteActions.concurrent, contains(RemoteActions.chatClear));
+    });
   });
 }

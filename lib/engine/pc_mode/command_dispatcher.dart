@@ -9,6 +9,8 @@ class RemoteActions {
   static const String chatSend = 'chat.send';
   static const String chatStop = 'chat.stop';
   static const String chatApprove = 'chat.approve';
+  static const String chatSetAutoApprove = 'chat.set_auto_approve';
+  static const String chatClear = 'chat.clear';
   static const String modeSet = 'mode.set';
   static const String goalStart = 'goal.start';
   static const String goalPause = 'goal.pause';
@@ -32,6 +34,8 @@ class RemoteActions {
   static const String browserStop = 'browser.stop';
   static const String browserClick = 'browser.click';
   static const String browserType = 'browser.type';
+  static const String browserOpen = 'browser.open';
+  static const String browserScroll = 'browser.scroll';
   static const String browserApprove = 'browser.approve';
   static const String browserExportApis = 'browser.export_apis';
   static const String phoneOnlyBiometric = 'security.biometric';
@@ -79,6 +83,8 @@ class RemoteActions {
     chatSend,
     chatStop,
     chatApprove,
+    chatSetAutoApprove,
+    chatClear,
     modeSet,
     goalStart,
     goalPause,
@@ -102,6 +108,8 @@ class RemoteActions {
     browserStop,
     browserClick,
     browserType,
+    browserOpen,
+    browserScroll,
     browserApprove,
     browserExportApis,
     phoneOnlyBiometric,
@@ -158,6 +166,8 @@ class RemoteActions {
     chatSend,
     chatStop,
     chatApprove,
+    chatSetAutoApprove,
+    chatClear,
     approvalResolve,
     terminalInput,
     terminalResize,
