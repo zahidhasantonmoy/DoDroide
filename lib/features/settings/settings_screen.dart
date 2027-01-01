@@ -145,47 +145,52 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             color: c.surfaceContainerLow,
             border: Border(right: BorderSide(color: c.outlineVariant)),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-                child: Text(
-                  l10n.t('navSettings'),
-                  style: CadenceTypography.headlineMd.copyWith(
-                    color: c.onSurface,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 4),
-              for (final (id, icon, label, badge) in sections)
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: _SectionTile(
-                    icon: icon,
-                    label: label,
-                    badge: badge,
-                    selected: _section == id,
-                    onTap: () {
-                      if (id == 'storage') {
-                        context.go('/storage');
-                      } else if (id == 'lock') {
-                        context.go('/lock');
-                      } else if (id == 'setup') {
-                        context.go('/setup');
-                      } else if (id == 'hooks') {
-                        context.go('/settings/hooks');
-                      } else if (id == 'skills') {
-                        context.go('/settings/skills');
-                      } else if (id == 'memory') {
-                        context.go('/settings/memory');
-                      } else {
-                        setState(() => _section = id);
-                      }
-                    },
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 8,
+                  ),
+                  child: Text(
+                    l10n.t('navSettings'),
+                    style: CadenceTypography.headlineMd.copyWith(
+                      color: c.onSurface,
+                    ),
                   ),
                 ),
-            ],
+                const SizedBox(height: 4),
+                for (final (id, icon, label, badge) in sections)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: _SectionTile(
+                      icon: icon,
+                      label: label,
+                      badge: badge,
+                      selected: _section == id,
+                      onTap: () {
+                        if (id == 'storage') {
+                          context.go('/storage');
+                        } else if (id == 'lock') {
+                          context.go('/lock');
+                        } else if (id == 'setup') {
+                          context.go('/setup');
+                        } else if (id == 'hooks') {
+                          context.go('/settings/hooks');
+                        } else if (id == 'skills') {
+                          context.go('/settings/skills');
+                        } else if (id == 'memory') {
+                          context.go('/settings/memory');
+                        } else {
+                          setState(() => _section = id);
+                        }
+                      },
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
         Expanded(

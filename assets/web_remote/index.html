@@ -81,6 +81,20 @@
           <span class="typing-dots"><span></span><span></span><span></span></span>
           <span id="chat-activity-text">Working on phone…</span>
         </div>
+        <button type="button" id="chat-browser-preview" class="chat-browser-preview hidden" title="Open live Browser tab">
+          <img id="chat-browser-preview-thumb" class="chat-browser-preview-thumb hidden" alt="Browser preview" />
+          <div class="chat-browser-preview-icon" id="chat-browser-preview-icon">🌐</div>
+          <div class="chat-browser-preview-body">
+            <div class="chat-browser-preview-title-row">
+              <span class="chat-browser-dot" id="chat-browser-dot"></span>
+              <strong id="chat-browser-preview-title">Browser Preview</strong>
+              <span id="chat-browser-preview-status" class="chip chip-neutral">Active</span>
+            </div>
+            <div id="chat-browser-preview-url" class="mono small muted">about:blank</div>
+            <div id="chat-browser-preview-activity" class="small chat-browser-preview-activity"></div>
+          </div>
+          <span class="chat-browser-preview-cta">Open Browser →</span>
+        </button>
         <div id="inbox-chips" class="chips-row"></div>
         <div class="composer-wrap">
           <div id="composer-autocomplete" class="autocomplete-popover hidden" role="listbox"></div>

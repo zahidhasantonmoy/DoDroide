@@ -8,6 +8,7 @@ import '../../core/theme/cadence_theme.dart';
 import '../../core/theme/cadence_typography.dart';
 import '../../core/widgets/cadence_widgets.dart';
 import '../../engine/agent_loop.dart';
+import '../browser/browser_controller.dart';
 import '../goal/goal_chat_cards.dart';
 import '../goal/goal_controller.dart';
 import '../projects/projects_controller.dart';
@@ -548,6 +549,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   ),
           ),
         ),
+
+        // Live inline Browser Agent preview card (tap to open Browser tab).
+        const _ChatBrowserPreviewCard(),
 
         // Interrupted run from a previous launch, offered for resume.
         if (!state.isRunning) const _ResumeRunCard(),
@@ -1922,6 +1926,165 @@ class _QueuedPromptsBar extends ConsumerWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _ChatBrowserPreviewCard extends ConsumerWidget {
+  const _ChatBrowserPreviewCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final browser = ref.watch(browserControllerProvider);
+    final hasActiveUrl =
+        browser.currentUrl.isNotEmpty && browser.currentUrl != 'about:blank';
+    final hasActivity =
+        (browser.agentActivity ?? '').trim().isNotEmpty ||
+        browser.agentIsDriving ||
+        browser.isLoading;
+    final snap = browser.lastSnapshot;
+    if (!hasActiveUrl && !hasActivity && snap == null) {
+      return const SizedBox.shrink();
+    }
+
+    final c = context.cadence;
+    final title = (snap?['title'] as String?)?.trim();
+    final elCount = (snap?['elements'] as List?)?.length ?? 0;
+    final statusLabel = browser.isLoading
+        ? 'Loading…'
+        : (browser.agentIsDriving ? 'Active' : 'Ready');
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      child: Material(
+        color: c.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(CadenceSpacing.radiusMd),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(CadenceSpacing.radiusMd),
+          onTap: () => context.go('/browser'),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(CadenceSpacing.radiusMd),
+              border: Border.all(
+                color: browser.agentIsDriving ? c.accent : c.outlineVariant,
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: c.primaryContainer,
+                    borderRadius: BorderRadius.circular(
+                      CadenceSpacing.radiusDefault,
+                    ),
+                    border: Border.all(color: c.primary),
+                  ),
+                  child: browser.isLoading
+                      ? Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: c.accent,
+                          ),
+                        )
+                      : Icon(
+                          Icons.language,
+                          size: 18,
+                          color: c.onPrimaryContainer,
+                        ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: browser.agentIsDriving
+                                  ? c.success
+                                  : c.accent,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              (title != null && title.isNotEmpty)
+                                  ? title
+                                  : 'Browser Preview',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: CadenceTypography.labelSm.copyWith(
+                                color: c.onSurface,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            statusLabel,
+                            style: CadenceTypography.monoSm.copyWith(
+                              color: browser.agentIsDriving
+                                  ? c.success
+                                  : c.onSurfaceVariant,
+                              fontSize: 10.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        hasActiveUrl
+                            ? browser.currentUrl
+                            : 'Tap to open live Browser tab',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: CadenceTypography.monoSm.copyWith(
+                          color: c.onSurfaceVariant,
+                          fontSize: 11,
+                        ),
+                      ),
+                      if ((browser.agentActivity ?? '').trim().isNotEmpty ||
+                          elCount > 0) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          (browser.agentActivity ?? '').trim().isNotEmpty
+                              ? browser.agentActivity!.trim()
+                              : '$elCount interactive DOM elements captured',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: CadenceTypography.bodySm.copyWith(
+                            color: c.accent,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Open',
+                      style: CadenceTypography.labelSm.copyWith(
+                        color: c.accent,
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Icon(Icons.arrow_forward_ios, size: 12, color: c.accent),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

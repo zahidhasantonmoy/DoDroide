@@ -1340,6 +1340,10 @@ class PcModeController extends Notifier<PcModeState> {
         ssid: wifi.ssid,
         stopOnWifiChange: state.config.stopOnWifiChange,
       );
+      // Warm configControllerProvider so /api/state includes raw config.json on first load.
+      unawaited(
+        ref.read(configControllerProvider.future).then<void>((_) {}, onError: (_) {}),
+      );
       state = state.copyWith(
         isBusy: false,
         isRunning: true,

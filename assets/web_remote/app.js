@@ -574,6 +574,16 @@
     showToast('Key added/rotated securely (write-only) for ' + provider);
   });
 
+  if ($('setting-theme')) {
+    $('setting-theme').addEventListener('change', (e) => {
+      applyTheme(e.target.value);
+    });
+  }
+
+  if ($('chat-browser-preview')) {
+    $('chat-browser-preview').addEventListener('click', () => switchTab('browser'));
+  }
+
   $('setting-sync-btn').addEventListener('click', async () => {
     const writes = [
       ['theme', $('setting-theme').value],
@@ -727,10 +737,18 @@
     }
   }
 
+  function applyTheme(theme) {
+    const t = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = t;
+  }
+
   function applySettingsToDom(s) {
     if (!s) return;
     Object.assign(lastSyncedSettings, s);
-    if (s.theme && $('setting-theme')) $('setting-theme').value = s.theme;
+    if (s.theme) {
+      if ($('setting-theme')) $('setting-theme').value = s.theme;
+      applyTheme(s.theme);
+    }
     if (s.language && $('setting-lang')) {
       $('setting-lang').value = s.language;
       lang = s.language;
@@ -1015,11 +1033,48 @@
     if (meta.autoApprove !== undefined && $('auto-approve-toggle')) {
       $('auto-approve-toggle').checked = !!meta.autoApprove;
     }
+    window._lastChatTokens = used;
+    if (!activeGoal) renderUsageTierBar(null);
   }
 
   function renderBrowserState(p) {
     if (!p) return;
     const hasSession = !!(p.url && p.url !== 'about:blank') || p.agentIsDriving || (p.actions && p.actions.length > 0);
+    const previewCard = $('chat-browser-preview');
+    if (previewCard) {
+      const showPreview = hasSession || !!p.agentActivity || !!p.snapshot || !!p.isLoading;
+      previewCard.classList.toggle('hidden', !showPreview);
+      previewCard.classList.toggle('is-driving', !!p.agentIsDriving);
+      if (showPreview) {
+        const snapTitle = (p.snapshot && p.snapshot.title) ? p.snapshot.title : '';
+        const elCount = (p.snapshot && Array.isArray(p.snapshot.elements)) ? p.snapshot.elements.length : 0;
+        if ($('chat-browser-preview-title')) {
+          $('chat-browser-preview-title').textContent = snapTitle || 'Browser Preview';
+        }
+        if ($('chat-browser-preview-url')) {
+          $('chat-browser-preview-url').textContent = p.url || 'about:blank';
+        }
+        if ($('chat-browser-preview-status')) {
+          $('chat-browser-preview-status').textContent = p.isLoading ? 'Loading…' : (p.agentIsDriving ? 'Active' : 'Ready');
+          $('chat-browser-preview-status').className = p.agentIsDriving ? 'chip chip-success' : 'chip chip-neutral';
+        }
+        if ($('chat-browser-preview-activity')) {
+          $('chat-browser-preview-activity').textContent = p.agentActivity || (elCount > 0 ? `${elCount} interactive DOM elements` : 'Click to open live Browser view');
+        }
+        const thumb = $('chat-browser-preview-thumb');
+        const ico = $('chat-browser-preview-icon');
+        if (thumb && ico) {
+          if (p.dataUrl) {
+            thumb.src = p.dataUrl;
+            thumb.classList.remove('hidden');
+            ico.classList.add('hidden');
+          } else {
+            thumb.classList.add('hidden');
+            ico.classList.remove('hidden');
+          }
+        }
+      }
+    }
     ['browser-pause-btn', 'browser-takeover-btn', 'browser-stop-btn', 'browser-export-btn'].forEach((id) => {
       const btn = $(id);
       if (btn) btn.disabled = !hasSession;
@@ -1257,9 +1312,13 @@
     const tierBar = $('usage-tier-bar');
     if (!tierBar) return;
     const byTier = (goal && goal.tokens_by_tier) || {};
-    tierBar.innerHTML = ['strong', 'mid', 'cheap', 'local']
-      .map((t) => `<span class="chip chip-neutral">${t}: ${byTier[t] || 0}</span>`)
-      .join('');
+    const chips = ['strong', 'mid', 'cheap', 'local']
+      .map((t) => `<span class="chip chip-neutral">${t}: ${byTier[t] || 0}</span>`);
+    const chatTokens = window._lastChatTokens || 0;
+    if (chatTokens > 0) {
+      chips.unshift(`<span class="chip chip-primary">chat: ${chatTokens}</span>`);
+    }
+    tierBar.innerHTML = chips.join('');
   }
 
   function renderLogs() {

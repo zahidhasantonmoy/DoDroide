@@ -28,6 +28,7 @@
       this.historyIdx = -1;
       this._lineBuf = '';
       this._lines = [''];
+      this._col = 0;
       this._lastChunk = '';
 
       this.input.addEventListener('keydown', (e) => {
@@ -80,23 +81,44 @@
       const raw = String(chunk);
       if (raw === this._lastChunk && raw.includes(' $ ')) return;
       this._lastChunk = raw;
-      // Preserve CSI erase-line sequences (\x1b[K, \x1b[0K, \x1b[2K) using
-      // private sentinels so mksh prompt redraws don't leave stray prefixes (R2-04).
+      // Strip OSC sequences and parse common CSI cursor/erase controls so
+      // mksh prompt redraws never clip the path or leave stray prefixes.
       const cleaned = raw
-        .replace(/\x1b\[2K/g, '\x01')
-        .replace(/\x1b\[0?K/g, '\x02')
-        .replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')
+        .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
         .replace(/\r\n/g, '\n');
-      let col = this._lines[this._lines.length - 1].length;
+      let col = Math.min(this._col || 0, this._lines[this._lines.length - 1].length);
       for (let i = 0; i < cleaned.length; i++) {
         const ch = cleaned[i];
-        if (ch === '\x01') {
-          this._lines[this._lines.length - 1] = '';
-          col = 0;
-        } else if (ch === '\x02') {
-          const cur = this._lines[this._lines.length - 1];
-          this._lines[this._lines.length - 1] = cur.slice(0, col);
-        } else if (ch === '\n') {
+        if (ch === '\x1b' && cleaned[i + 1] === '[') {
+          let j = i + 2;
+          while (j < cleaned.length && !/[A-Za-z]/.test(cleaned[j])) j++;
+          if (j < cleaned.length) {
+            const params = cleaned.slice(i + 2, j).replace(/^\?/, '');
+            const cmd = cleaned[j];
+            const n = parseInt(params, 10);
+            const cur = this._lines[this._lines.length - 1];
+            if (cmd === 'K') {
+              const mode = isNaN(n) ? 0 : n;
+              if (mode === 2) {
+                this._lines[this._lines.length - 1] = '';
+                col = 0;
+              } else if (mode === 1) {
+                this._lines[this._lines.length - 1] = ' '.repeat(col) + cur.slice(col);
+              } else {
+                this._lines[this._lines.length - 1] = cur.slice(0, col);
+              }
+            } else if (cmd === 'D') {
+              col = Math.max(0, col - (isNaN(n) || n <= 0 ? 1 : n));
+            } else if (cmd === 'C') {
+              col = col + (isNaN(n) || n <= 0 ? 1 : n);
+            } else if (cmd === 'G') {
+              col = Math.max(0, (isNaN(n) || n <= 0 ? 1 : n) - 1);
+            }
+            i = j;
+            continue;
+          }
+        }
+        if (ch === '\n') {
           this._lines.push('');
           col = 0;
         } else if (ch === '\r') {
@@ -110,11 +132,13 @@
           }
         } else {
           const cur = this._lines[this._lines.length - 1];
+          const pad = col > cur.length ? ' '.repeat(col - cur.length) : '';
           this._lines[this._lines.length - 1] =
-            cur.slice(0, col) + ch + cur.slice(col + 1);
+            cur.slice(0, col) + pad + ch + cur.slice(col + 1);
           col++;
         }
       }
+      this._col = col;
       if (this._lines.length > 500) {
         this._lines = this._lines.slice(this._lines.length - 500);
       }
@@ -124,6 +148,7 @@
 
     clear() {
       this._lines = [''];
+      this._col = 0;
       this._lastChunk = '';
       this.screen.textContent = '';
     }
